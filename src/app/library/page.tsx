@@ -8,7 +8,6 @@ import {
   BookmarkCheck,
   Eye,
   CheckCircle2,
-  XCircle,
   Star,
   Search,
   Film,
@@ -17,10 +16,10 @@ import {
   LayoutGrid,
   List,
   UserPlus,
-  Play,
   X,
   Check,
   RotateCcw,
+  Lock,
 } from 'lucide-react';
 import {
   getUserMediaList,
@@ -30,18 +29,97 @@ import {
   getShowProgress,
   syncAllWatchedEpisodes,
 } from '@/lib/storage';
-import { UserMediaRecord, WatchStatus, MediaType } from '@/lib/types';
+import {
+  UserMediaRecord,
+  WatchStatus,
+  MediaType,
+  LibraryProviderInfo,
+  WatchProvider,
+} from '@/lib/types';
 import { getImageUrl } from '@/lib/tmdb';
 import { useAuth } from '@/context/AuthContext';
+import { useUserProviders } from '@/context/UserProvidersContext';
+import {
+  getItemAvailability,
+  getCanonicalProvider,
+  normalizeSwedishProviderId,
+  ItemAvailabilityResult,
+} from '@/lib/streamingServices';
+import {
+  getCachedLibraryProviders,
+  mergeCachedLibraryProviders,
+} from '@/lib/scrollRestoration';
 import BrandLogo from '@/components/BrandLogo';
 import LibraryStatsHeader from '@/components/LibraryStatsHeader';
 import ContinueWatchingRow, { SeriesMetaInfo } from '@/components/ContinueWatchingRow';
+import StreamingOverviewSection from '@/components/StreamingOverviewSection';
 import StatusSelector from '@/components/StatusSelector';
 
 type FilterStatus = 'all' | WatchStatus;
 type FilterType = 'all' | MediaType;
 type SortOption = 'updated' | 'rating' | 'title' | 'year';
 type ViewMode = 'grid' | 'list';
+type AvailabilityFilter = 'all' | 'watchable' | 'other' | 'unavailable';
+
+function LibraryMiniProviderLogo({
+  provider,
+  isActiveMatch = false,
+}: {
+  provider: WatchProvider;
+  isActiveMatch?: boolean;
+}) {
+  const [hasError, setHasError] = useState(false);
+
+  if (hasError || !provider.logo_path) {
+    return (
+      <div
+        title={provider.provider_name}
+        className={`w-5 h-5 rounded-md bg-[#1E2531] text-[#ECE9E3] font-black text-[9px] flex items-center justify-center flex-shrink-0 shadow-md border ${
+          isActiveMatch ? 'border-[#6FA98A] ring-1 ring-[#6FA98A]/50' : 'border-[#2B3443]'
+        }`}
+      >
+        {provider.provider_name.slice(0, 1)}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      title={provider.provider_name}
+      className={`w-5 h-5 rounded-md overflow-hidden bg-[#0F1218] flex-shrink-0 shadow-lg border ${
+        isActiveMatch ? 'border-[#6FA98A] ring-1 ring-[#6FA98A]/60' : 'border-[#0F1218]'
+      }`}
+    >
+      <img
+        src={getImageUrl(provider.logo_path, 'w300')}
+        alt={provider.provider_name}
+        className="w-full h-full object-cover"
+        onError={() => setHasError(true)}
+      />
+    </div>
+  );
+}
+
+function LibraryInlineLogo({ provider }: { provider: WatchProvider }) {
+  const [hasError, setHasError] = useState(false);
+
+  if (hasError || !provider.logo_path) {
+    return (
+      <span className="w-3.5 h-3.5 rounded bg-[#1E2531] border border-[#2B3443] text-[#ECE9E3] text-[8px] font-bold flex items-center justify-center flex-shrink-0">
+        {provider.provider_name.slice(0, 1)}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={getImageUrl(provider.logo_path, 'w300')}
+      alt={provider.provider_name}
+      className="w-3.5 h-3.5 rounded object-cover flex-shrink-0"
+      onError={() => setHasError(true)}
+    />
+  );
+}
 
 function getTvShowStatusInfo(
   item: UserMediaRecord,
@@ -163,6 +241,11 @@ function LibraryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading: authLoading, openAuthModal } = useAuth();
+  const {
+    activeProviderIds,
+    isLoaded: providersLoaded,
+    openProvidersModal,
+  } = useUserProviders();
   const [, startTransition] = useTransition();
 
   // Read state from URL search params
@@ -171,12 +254,27 @@ function LibraryContent() {
   const sortParam = (searchParams.get('sort') as SortOption) || 'updated';
   const viewParam = (searchParams.get('view') as ViewMode) || 'grid';
   const queryParam = searchParams.get('q') || '';
+  const rawAvail = searchParams.get('avail');
+  const availParam: AvailabilityFilter =
+    rawAvail === 'watchable' || rawAvail === 'other' || rawAvail === 'unavailable'
+      ? rawAvail
+      : 'all';
+  const providerParamStr = searchParams.get('provider') || '';
+  const parsedProviderId = providerParamStr ? parseInt(providerParamStr, 10) : NaN;
+  const selectedProviderId =
+    !isNaN(parsedProviderId) && parsedProviderId > 0
+      ? normalizeSwedishProviderId(parsedProviderId)
+      : null;
 
   const [items, setItems] = useState<UserMediaRecord[]>([]);
   const [totalEpisodesCount, setTotalEpisodesCount] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState(queryParam);
   const [isSearchOpen, setIsSearchOpen] = useState(Boolean(queryParam));
   const [seriesMeta, setSeriesMeta] = useState<Record<number, SeriesMetaInfo>>({});
+  const [providersMap, setProvidersMap] = useState<Record<string, LibraryProviderInfo>>(() =>
+    getCachedLibraryProviders()
+  );
+  const [providersLoading, setProvidersLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // Undo Toast state
@@ -219,7 +317,7 @@ function LibraryContent() {
       setItems(mediaList);
       setTotalEpisodesCount(epCount);
 
-      // Fetch batch metadata for TV shows (especially watching shows)
+      // Fetch batch metadata for TV shows
       const tvIds = mediaList
         .filter((m) => m.media_type === 'tv')
         .map((m) => m.tmdb_id);
@@ -227,33 +325,87 @@ function LibraryContent() {
       if (tvIds.length > 0) {
         fetchSeriesMeta(tvIds);
       }
+
+      if (mediaList.length > 0) {
+        fetchLibraryProviders(mediaList);
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
+  const fetchLibraryProviders = async (mediaList: UserMediaRecord[]) => {
+    const cached = getCachedLibraryProviders();
+    const missing = mediaList.filter(
+      (m) => !cached[`${m.media_type}-${m.tmdb_id}`]
+    );
+    if (missing.length === 0) return;
+
+    setProvidersLoading(true);
+    try {
+      for (let i = 0; i < missing.length; i += 100) {
+        const chunk = missing.slice(i, i + 100).map((m) => ({
+          tmdb_id: m.tmdb_id,
+          media_type: m.media_type,
+        }));
+        const res = await fetch('/api/library/providers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: chunk }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const results: Record<string, LibraryProviderInfo> = json.results || {};
+          mergeCachedLibraryProviders(results);
+          setProvidersMap((prev) => ({ ...prev, ...results }));
+        }
+      }
+    } catch (e) {
+      console.warn('Could not fetch library watch providers:', e);
+    } finally {
+      setProvidersLoading(false);
+    }
+  };
+
   const fetchSeriesMeta = async (tvIds: number[]) => {
     try {
-      const res = await fetch(`/api/library/series-cache?ids=${tvIds.join(',')}`);
-      if (res.ok) {
-        const json = await res.json();
-        const results = json.results || {};
-        const metaMap: Record<number, SeriesMetaInfo> = {};
-
-        Object.entries(results).forEach(([idStr, data]: [string, any]) => {
-          const id = parseInt(idStr, 10);
-          const s1 = data.seasons?.find((s: any) => s.season_number === 1) || data.seasons?.[0];
-          metaMap[id] = {
-            episode_count: s1?.episode_count || 10,
-            runtime: data.runtime || 45,
-            status: data.status,
-            next_air_date: data.next_episode_to_air?.air_date || null,
-            next_episode: data.next_episode_to_air || null,
-            last_episode: data.last_episode_to_air || null,
-            seasons: data.seasons || [],
+      const metaMap: Record<number, SeriesMetaInfo> = {};
+      interface SeriesCacheResponseEntry {
+        runtime?: number;
+        status?: string;
+        next_episode_to_air?: SeriesMetaInfo['next_episode'];
+        last_episode_to_air?: SeriesMetaInfo['last_episode'];
+        seasons?: SeriesMetaInfo['seasons'];
+        networks?: SeriesMetaInfo['networks'];
+      }
+      for (let i = 0; i < tvIds.length; i += 50) {
+        const chunk = tvIds.slice(i, i + 50);
+        const res = await fetch(`/api/library/series-cache?ids=${chunk.join(',')}`);
+        if (res.ok) {
+          const json = (await res.json()) as {
+            results?: Record<string, SeriesCacheResponseEntry>;
           };
-        });
+          const results = json.results || {};
 
+          Object.entries(results).forEach(([idStr, data]) => {
+            const id = parseInt(idStr, 10);
+            const s1 =
+              data.seasons?.find((s) => s.season_number === 1) || data.seasons?.[0];
+            metaMap[id] = {
+              episode_count: s1?.episode_count || 10,
+              runtime: data.runtime || 45,
+              status: data.status,
+              next_air_date: data.next_episode_to_air?.air_date || null,
+              next_episode: data.next_episode_to_air || null,
+              last_episode: data.last_episode_to_air || null,
+              seasons: data.seasons || [],
+              networks: data.networks || undefined,
+            };
+          });
+        }
+      }
+
+      if (Object.keys(metaMap).length > 0) {
         setSeriesMeta((prev) => ({ ...prev, ...metaMap }));
       }
     } catch (e) {
@@ -369,8 +521,19 @@ function LibraryContent() {
   });
   totalRuntimeMinutes += totalEpisodesCount * 45;
 
-  // Filtering
-  const filtered = items.filter((item) => {
+  // Availability map per item
+  const availabilityByKey = React.useMemo(() => {
+    const map = new Map<string, ItemAvailabilityResult>();
+    for (const item of items) {
+      const key = `${item.media_type}-${item.tmdb_id}`;
+      const meta = item.media_type === 'tv' ? seriesMeta[item.tmdb_id] : undefined;
+      map.set(key, getItemAvailability(providersMap[key], activeProviderIds, meta?.networks));
+    }
+    return map;
+  }, [items, providersMap, activeProviderIds, seriesMeta]);
+
+  // Base filtering (status, type, text search) before streaming availability/provider filter
+  const baseFiltered = items.filter((item) => {
     if (statusParam !== 'all' && item.status !== statusParam) return false;
     if (typeParam !== 'all' && item.media_type !== typeParam) return false;
     if (searchQuery.trim() && !item.title.toLowerCase().includes(searchQuery.toLowerCase())) {
@@ -378,6 +541,64 @@ function LibraryContent() {
     }
     return true;
   });
+
+  // Counts for availability filter pills based on baseFiltered
+  let watchableCount = 0;
+  let otherServiceCount = 0;
+  let restAvailabilityCount = 0;
+  if (providersLoaded && activeProviderIds.length > 0) {
+    for (const item of baseFiltered) {
+      const avail = availabilityByKey.get(`${item.media_type}-${item.tmdb_id}`);
+      if (avail?.category === 'watchable') watchableCount += 1;
+      else if (avail?.category === 'other_service') otherServiceCount += 1;
+      else restAvailabilityCount += 1;
+    }
+  }
+
+  // Final filtering including availability and selected provider
+  const filtered = baseFiltered.filter((item) => {
+    const avail = availabilityByKey.get(`${item.media_type}-${item.tmdb_id}`);
+    if (providersLoaded && activeProviderIds.length > 0 && availParam !== 'all') {
+      if (availParam === 'watchable' && avail?.category !== 'watchable') return false;
+      if (availParam === 'other' && avail?.category !== 'other_service') return false;
+      if (
+        availParam === 'unavailable' &&
+        avail?.category !== 'rent_buy_only' &&
+        avail?.category !== 'unavailable'
+      ) {
+        return false;
+      }
+    }
+    if (selectedProviderId !== null) {
+      const matchesProvider = avail?.allStreamProviders.some(
+        (p) => p.provider_id === selectedProviderId
+      );
+      if (!matchesProvider) return false;
+    }
+    return true;
+  });
+
+  // Resolve active provider chip details if providerParam is set
+  const selectedProviderInfo: WatchProvider | null = React.useMemo(() => {
+    if (selectedProviderId === null) return null;
+    const canonical = getCanonicalProvider(selectedProviderId);
+    if (canonical) {
+      return {
+        provider_id: canonical.provider_id,
+        provider_name: canonical.provider_name,
+        logo_path: canonical.logo_path,
+      };
+    }
+    for (const avail of availabilityByKey.values()) {
+      const found = avail.allStreamProviders.find((p) => p.provider_id === selectedProviderId);
+      if (found) return found;
+    }
+    return {
+      provider_id: selectedProviderId,
+      provider_name: `Tjänst ${selectedProviderId}`,
+      logo_path: '',
+    };
+  }, [selectedProviderId, availabilityByKey]);
 
   // Sorting
   const sorted = [...filtered].sort((a, b) => {
@@ -522,11 +743,36 @@ function LibraryContent() {
 
       {/* 1. Header with Stats */}
       <div>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h1 className="text-2xl sm:text-3xl font-black text-[#ECE9E3] tracking-tight flex items-center gap-2.5">
             <Bookmark className="w-6 h-6 sm:w-7 sm:h-7 text-[#E9A23B]" />
             <span>{user ? `${displayName}s bibliotek` : 'Ditt bibliotek'}</span>
           </h1>
+
+          {providersLoaded && (
+            <button
+              type="button"
+              onClick={openProvidersModal}
+              className="self-start sm:self-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/50 text-xs font-semibold text-[#ECE9E3] transition-all cursor-pointer shadow-sm"
+            >
+              <Tv className="w-3.5 h-3.5 text-[#E9A23B]" />
+              <span>{activeProviderIds.length > 0 ? 'Mina tjänster' : 'Välj tjänster'}</span>
+              {activeProviderIds.length > 0 && (
+                <span className="flex items-center -space-x-1.5 pl-0.5">
+                  {activeProviderIds.slice(0, 4).map((pid) => {
+                    const p = getCanonicalProvider(pid);
+                    if (!p) return null;
+                    return <LibraryMiniProviderLogo key={pid} provider={p} isActiveMatch />;
+                  })}
+                  {activeProviderIds.length > 4 && (
+                    <span className="w-5 h-5 rounded-md bg-[#1E2531] border border-[#2B3443] text-[9px] font-bold text-[#ECE9E3] flex items-center justify-center">
+                      +{activeProviderIds.length - 4}
+                    </span>
+                  )}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Compact Key Stats Row */}
@@ -537,11 +783,41 @@ function LibraryContent() {
         />
       </div>
 
+      {/* Streaming Overview & Subscription Helper */}
+      <StreamingOverviewSection
+        items={items}
+        providersMap={providersMap}
+        providersLoading={providersLoading}
+        seriesMeta={seriesMeta}
+        selectedProviderFilter={selectedProviderId}
+        selectedAvailabilityFilter={availParam}
+        onSelectProviderFilter={(providerId, availability) => {
+          const shouldResetStatus =
+            providerId !== null && (statusParam === 'completed' || statusParam === 'dropped');
+          updateUrl({
+            provider: providerId ? String(providerId) : null,
+            avail: availability ?? (providerId ? availParam : 'all'),
+            ...(shouldResetStatus ? { status: null } : {}),
+          });
+        }}
+        onSelectAvailabilityFilter={(avail) => {
+          const shouldResetStatus =
+            avail !== 'all' && (statusParam === 'completed' || statusParam === 'dropped');
+          updateUrl({
+            avail: avail === 'all' ? null : avail,
+            provider: null,
+            ...(shouldResetStatus ? { status: null } : {}),
+          });
+        }}
+      />
+
       {/* 2. "Fortsätt titta" & "Väntar på ny säsong" */}
       <ContinueWatchingRow
         items={items}
         seriesMeta={seriesMeta}
         onMarkNextWatched={handleMarkNextWatched}
+        providersMap={providersMap}
+        activeProviderIds={activeProviderIds}
       />
 
       {/* 3. The Collection — Filterable List & Grid */}
@@ -733,25 +1009,117 @@ function LibraryContent() {
           </div>
         </div>
 
+        {/* Streaming Availability Filter Pills (when active services selected) */}
+        {providersLoaded && activeProviderIds.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => updateUrl({ avail: null, provider: null })}
+              className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                availParam === 'all' && selectedProviderId === null
+                  ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] font-bold shadow-sm'
+                  : 'bg-[#171C25] text-[#9EA8B6] border-[#2B3443] hover:text-[#ECE9E3]'
+              }`}
+            >
+              Alla ({baseFiltered.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => updateUrl({ avail: 'watchable', provider: null })}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                availParam === 'watchable' && selectedProviderId === null
+                  ? 'bg-[#6FA98A] text-[#0F1218] border-[#6FA98A] font-bold shadow-sm'
+                  : 'bg-[#171C25] text-[#6FA98A] border-[#2B3443] hover:border-[#6FA98A]/50'
+              }`}
+            >
+              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>Kan ses nu ({watchableCount})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => updateUrl({ avail: 'other', provider: null })}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                availParam === 'other' && selectedProviderId === null
+                  ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] font-bold shadow-sm'
+                  : 'bg-[#171C25] text-[#E9A23B] border-[#2B3443] hover:border-[#E9A23B]/50'
+              }`}
+            >
+              <Lock className="w-3 h-3" />
+              <span>Annan tjänst ({otherServiceCount})</span>
+            </button>
+
+            {restAvailabilityCount > 0 && (
+              <button
+                type="button"
+                onClick={() => updateUrl({ avail: 'unavailable', provider: null })}
+                className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                  availParam === 'unavailable' && selectedProviderId === null
+                    ? 'bg-[#1E2531] text-[#ECE9E3] border-[#E9A23B] font-bold'
+                    : 'bg-[#171C25] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
+                }`}
+              >
+                Övrigt / ej på streaming ({restAvailabilityCount})
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Active Provider Filter Chip */}
+        {selectedProviderInfo && (
+          <div className="mt-3 flex items-center gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1E2531] border border-[#E9A23B]/50 text-xs text-[#ECE9E3] shadow-sm">
+              <span className="text-[#8D97A8]">Visar titlar på:</span>
+              <LibraryInlineLogo provider={selectedProviderInfo} />
+              <span className="font-bold">{selectedProviderInfo.provider_name}</span>
+              <button
+                type="button"
+                onClick={() => updateUrl({ provider: null, avail: null })}
+                aria-label="Rensa tjänstfilter"
+                className="ml-1 p-0.5 rounded-md text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#2B3443] transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Content Display: Grid or List */}
         <div className="mt-6" id={`panel-${statusParam}`} role="tabpanel">
           {sorted.length === 0 ? (
             /* Empty state */
             <div className="py-20 text-center border border-dashed border-[#2B3443] rounded-3xl bg-[#171C25]/40 px-4">
               <Bookmark className="w-10 h-10 text-[#8D97A8] mx-auto mb-2.5" />
-              <h3 className="text-base font-bold text-[#ECE9E3]">Inget här ännu</h3>
+              <h3 className="text-base font-bold text-[#ECE9E3]">
+                {availParam !== 'all' || selectedProviderId !== null
+                  ? 'Inga titlar matchade streamingfiltret'
+                  : 'Inget här ännu'}
+              </h3>
               <p className="text-xs text-[#8D97A8] max-w-sm mx-auto mt-1">
-                {searchQuery
+                {availParam !== 'all' || selectedProviderId !== null
+                  ? 'Inga sparade titlar i den här fliken matchade ditt valda streaming- eller tjänstefilter.'
+                  : searchQuery
                   ? 'Inga sparade titlar matchade din sökning.'
                   : 'Lägg till titlar från Utforska för att hålla koll på vad du vill se eller titta på.'}
               </p>
-              <Link
-                href="/"
-                className="inline-flex items-center gap-1.5 mt-5 px-4 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#E9A23B]"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Utforska titlar</span>
-              </Link>
+              {availParam !== 'all' || selectedProviderId !== null ? (
+                <button
+                  type="button"
+                  onClick={() => updateUrl({ avail: null, provider: null })}
+                  className="inline-flex items-center gap-1.5 mt-5 px-4 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <span>Visa alla titlar</span>
+                </button>
+              ) : (
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-1.5 mt-5 px-4 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-colors focus-visible:ring-2 focus-visible:ring-[#E9A23B]"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Utforska titlar</span>
+                </Link>
+              )}
             </div>
           ) : viewParam === 'grid' ? (
             /* Grid View */
@@ -766,10 +1134,19 @@ function LibraryContent() {
                 const totalInSeason = seasonObj?.episode_count || meta?.episode_count || item.total_episodes_in_season || 10;
                 const progressPct = isTv && curEp > 0 ? Math.min(100, Math.round((curEp / totalInSeason) * 100)) : 0;
                 const statusInfo = getTvShowStatusInfo(item, meta, progress);
+                const itemKey = `${item.media_type}-${item.tmdb_id}`;
+                const avail = availabilityByKey.get(itemKey);
+                const hasProviderData = providersMap[itemKey] !== undefined || !providersLoading;
+                const orderedStreamProviders = avail
+                  ? [...avail.matchingActiveProviders, ...avail.otherStreamProviders]
+                  : [];
+                const activeMatchSet = new Set(
+                  (avail?.matchingActiveProviders || []).map((p) => p.provider_id)
+                );
 
                 return (
                   <div
-                    key={`${item.media_type}-${item.tmdb_id}`}
+                    key={itemKey}
                     className="group relative flex flex-col bg-[#171C25] rounded-2xl border border-[#2B3443] overflow-hidden hover:border-[#E9A23B]/60 transition-all shadow-sm"
                   >
                     {/* Poster */}
@@ -806,6 +1183,31 @@ function LibraryContent() {
                         ) : null}
                       </div>
 
+                      {/* Streaming provider mini-logos (bottom-left) */}
+                      {orderedStreamProviders.length > 0 && (
+                        <div
+                          className={`absolute ${
+                            isTv && progressPct > 0 ? 'bottom-2.5' : 'bottom-2'
+                          } left-2 flex items-center -space-x-1.5 z-10 pointer-events-none`}
+                        >
+                          {orderedStreamProviders.slice(0, 3).map((provider) => (
+                            <LibraryMiniProviderLogo
+                              key={provider.provider_id}
+                              provider={provider}
+                              isActiveMatch={
+                                activeProviderIds.length > 0 &&
+                                activeMatchSet.has(provider.provider_id)
+                              }
+                            />
+                          ))}
+                          {orderedStreamProviders.length > 3 && (
+                            <span className="w-5 h-5 rounded-md bg-[#0F1218]/90 text-[#ECE9E3] border border-[#2B3443] text-[9px] font-bold flex items-center justify-center">
+                              +{orderedStreamProviders.length - 3}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       {/* Progress bar at the bottom of the poster */}
                       {isTv && progressPct > 0 && (
                         <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#0F1218]/90 overflow-hidden">
@@ -835,6 +1237,42 @@ function LibraryContent() {
                             </span>
                           )}
                         </div>
+
+                        {/* Compact 1-line availability row */}
+                        {providersLoaded && activeProviderIds.length > 0 && hasProviderData && avail && (
+                          <div className="mt-1.5">
+                            {avail.category === 'watchable' && avail.matchingActiveProviders.length > 0 ? (
+                              <div className="flex items-center gap-1 text-[11px] font-semibold text-[#6FA98A] truncate">
+                                <Check className="w-3 h-3 flex-shrink-0 stroke-[2.5]" />
+                                <span className="truncate">
+                                  På {avail.matchingActiveProviders[0].provider_name}
+                                  {avail.matchingActiveProviders.length > 1
+                                    ? ` +${avail.matchingActiveProviders.length - 1}`
+                                    : ''}
+                                </span>
+                              </div>
+                            ) : avail.category === 'other_service' && avail.otherStreamProviders.length > 0 ? (
+                              <div className="flex items-center gap-1 text-[11px] font-semibold text-[#E9A23B] truncate">
+                                <Lock className="w-3 h-3 flex-shrink-0" />
+                                <span className="truncate">
+                                  Kräver {avail.otherStreamProviders[0].provider_name}
+                                </span>
+                              </div>
+                            ) : avail.category === 'rent_buy_only' ? (
+                              <div className="text-[11px] text-[#8D97A8] truncate">
+                                Endast hyr/köp
+                              </div>
+                            ) : avail.fallbackProviders.length > 0 ? (
+                              <div className="text-[11px] text-[#8D97A8] truncate">
+                                Kommer på {avail.fallbackProviders[0].provider_name}
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-[#8D97A8] truncate">
+                                Ej på streaming
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="pt-2 border-t border-[#2B3443]/50 flex items-center justify-between gap-1.5">
@@ -879,12 +1317,49 @@ function LibraryContent() {
                 const meta = seriesMeta[item.tmdb_id];
                 const seasonObj = meta?.seasons?.find((s) => s.season_number === curSeason);
                 const totalInSeason = seasonObj?.episode_count || meta?.episode_count || item.total_episodes_in_season || 10;
-                const epsLeft = Math.max(0, totalInSeason - curEp);
                 const statusInfo = getTvShowStatusInfo(item, meta, progress);
+                const itemKey = `${item.media_type}-${item.tmdb_id}`;
+                const avail = availabilityByKey.get(itemKey);
+                const hasProviderData = providersMap[itemKey] !== undefined || !providersLoading;
+
+                const listAvailabilityPill =
+                  hasProviderData && avail ? (
+                    activeProviderIds.length > 0 ? (
+                      avail.category === 'watchable' && avail.matchingActiveProviders.length > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#6FA98A]/12 border border-[#6FA98A]/30 text-[10px] font-semibold text-[#6FA98A] max-w-full">
+                          <LibraryInlineLogo provider={avail.matchingActiveProviders[0]} />
+                          <span className="truncate">På {avail.matchingActiveProviders[0].provider_name}</span>
+                        </span>
+                      ) : avail.category === 'other_service' && avail.otherStreamProviders.length > 0 ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#E9A23B]/10 border border-[#E9A23B]/30 text-[10px] font-semibold text-[#E9A23B] max-w-full">
+                          <LibraryInlineLogo provider={avail.otherStreamProviders[0]} />
+                          <Lock className="w-2.5 h-2.5 flex-shrink-0" />
+                          <span className="truncate">Kräver {avail.otherStreamProviders[0].provider_name}</span>
+                        </span>
+                      ) : avail.category === 'rent_buy_only' ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#1E2531] border border-[#2B3443] text-[10px] font-medium text-[#8D97A8]">
+                          Hyr/köp
+                        </span>
+                      ) : avail.fallbackProviders.length > 0 ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#1E2531] border border-[#2B3443] text-[10px] font-medium text-[#8D97A8]">
+                          Kommer på {avail.fallbackProviders[0].provider_name}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#1E2531] border border-[#2B3443] text-[10px] font-medium text-[#8D97A8]">
+                          Ej på streaming
+                        </span>
+                      )
+                    ) : avail.allStreamProviders.length > 0 ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#1E2531] border border-[#2B3443] text-[10px] font-medium text-[#9EA8B6] max-w-full">
+                        <LibraryInlineLogo provider={avail.allStreamProviders[0]} />
+                        <span className="truncate">{avail.allStreamProviders[0].provider_name}</span>
+                      </span>
+                    ) : null
+                  ) : null;
 
                 return (
                   <div
-                    key={`list-${item.media_type}-${item.tmdb_id}`}
+                    key={`list-${itemKey}`}
                     className="p-3 sm:p-4 flex items-center justify-between gap-4 hover:bg-[#1E2531]/60 transition-colors"
                   >
                     {/* Left: Thumbnail & Title */}
@@ -908,7 +1383,7 @@ function LibraryContent() {
                         >
                           {item.title}
                         </Link>
-                        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[#8D97A8]">
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-[#8D97A8]">
                           <span className="capitalize">{item.media_type === 'movie' ? 'Film' : 'Serie'}</span>
                           {item.user_rating && (
                             <span className="flex items-center gap-0.5 text-[#E9A23B] font-semibold">
@@ -916,9 +1391,19 @@ function LibraryContent() {
                               <span>{item.user_rating}/10</span>
                             </span>
                           )}
+                          {listAvailabilityPill && (
+                            <span className="lg:hidden">{listAvailabilityPill}</span>
+                          )}
                         </div>
                       </div>
                     </div>
+
+                    {/* Availability pill (desktop) */}
+                    {providersLoaded && (
+                      <div className="hidden lg:flex items-center w-40 flex-shrink-0">
+                        {listAvailabilityPill}
+                      </div>
+                    )}
 
                     {/* Middle: Position (Hidden on small screens) */}
                     <div className="hidden md:block w-48 text-xs text-[#ECE9E3] text-left">

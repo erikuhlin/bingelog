@@ -2,11 +2,12 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Play, Sparkles, Calendar, Clock, CheckCircle2 } from 'lucide-react';
-import { UserMediaRecord } from '@/lib/types';
+import { Play, Calendar, Clock, CheckCircle2, Check, Lock } from 'lucide-react';
+import { LibraryProviderInfo, UserMediaRecord, WatchProvider } from '@/lib/types';
 import { getImageUrl } from '@/lib/tmdb';
 import { getShowProgress } from '@/lib/storage';
 import { useHorizontalScroll } from '@/lib/scrollRestoration';
+import { getItemAvailability } from '@/lib/streamingServices';
 
 export interface SeriesMetaInfo {
   episode_count: number;
@@ -31,12 +32,19 @@ export interface SeriesMetaInfo {
     name?: string;
     air_date?: string | null;
   }[];
+  networks?: {
+    id: number;
+    name: string;
+    logo_path: string | null;
+  }[];
 }
 
 interface ContinueWatchingRowProps {
   items: UserMediaRecord[];
   seriesMeta: Record<number, SeriesMetaInfo>;
   onMarkNextWatched: (item: UserMediaRecord, nextSeason: number, nextEpisode: number) => Promise<void>;
+  providersMap?: Record<string, LibraryProviderInfo>;
+  activeProviderIds?: number[];
 }
 
 export interface RelativeAirDate {
@@ -81,10 +89,80 @@ function formatRelativeAirDate(dateStr: string | null | undefined): RelativeAirD
   }
 }
 
+function CardProviderLogo({ provider }: { provider: WatchProvider }) {
+  const [imgErr, setImgErr] = useState(false);
+
+  if (imgErr || !provider.logo_path) {
+    return (
+      <span className="w-4 h-4 rounded bg-[#0F1218] text-[#ECE9E3] text-[9px] font-bold flex items-center justify-center flex-shrink-0">
+        {provider.provider_name.slice(0, 1)}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={getImageUrl(provider.logo_path, 'w300')}
+      alt={provider.provider_name}
+      className="w-4 h-4 rounded object-cover flex-shrink-0"
+      onError={() => setImgErr(true)}
+    />
+  );
+}
+
+function CardStreamingBadge({
+  providerInfo,
+  activeProviderIds,
+  networks,
+}: {
+  providerInfo?: LibraryProviderInfo;
+  activeProviderIds?: number[];
+  networks?: { id: number; name: string; logo_path: string | null }[];
+}) {
+  const hasActiveFilter = Boolean(activeProviderIds && activeProviderIds.length > 0);
+  const avail = getItemAvailability(providerInfo, activeProviderIds || [], networks);
+
+  if (avail.allStreamProviders.length === 0) {
+    return null;
+  }
+
+  if (hasActiveFilter) {
+    if (avail.matchingActiveProviders.length > 0) {
+      const p = avail.matchingActiveProviders[0];
+      return (
+        <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#6FA98A]/12 border border-[#6FA98A]/30 text-[10px] font-semibold text-[#6FA98A] max-w-full">
+          <CardProviderLogo provider={p} />
+          <span className="truncate">{p.provider_name}</span>
+          <Check className="w-3 h-3 flex-shrink-0 stroke-[2.5]" />
+        </div>
+      );
+    }
+
+    const p = avail.otherStreamProviders[0];
+    return (
+      <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#E9A23B]/10 border border-[#E9A23B]/30 text-[10px] font-semibold text-[#E9A23B] max-w-full">
+        <CardProviderLogo provider={p} />
+        <Lock className="w-2.5 h-2.5 flex-shrink-0" />
+        <span className="truncate">Kräver {p.provider_name}</span>
+      </div>
+    );
+  }
+
+  const p = avail.allStreamProviders[0];
+  return (
+    <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#1E2531] border border-[#2B3443] text-[10px] font-medium text-[#9EA8B6] max-w-full">
+      <CardProviderLogo provider={p} />
+      <span className="truncate">{p.provider_name}</span>
+    </div>
+  );
+}
+
 export default function ContinueWatchingRow({
   items,
   seriesMeta,
   onMarkNextWatched,
+  providersMap,
+  activeProviderIds,
 }: ContinueWatchingRowProps) {
   const [updatingId, setUpdatingId] = useState<number | null>(null);
 
@@ -359,6 +437,12 @@ export default function ContinueWatchingRow({
                       <div className="text-[11px] text-[#9EA8B6]">
                         {epsLeft === 1 ? '1 avsnitt kvar i säsongen' : `${epsLeft} avsnitt kvar i säsongen`}
                       </div>
+
+                      <CardStreamingBadge
+                        providerInfo={providersMap?.[`tv-${show.tmdb_id}`]}
+                        activeProviderIds={activeProviderIds}
+                        networks={seriesMeta[show.tmdb_id]?.networks}
+                      />
                     </div>
                   </div>
 
@@ -485,6 +569,12 @@ export default function ContinueWatchingRow({
                             </div>
                           )}
                         </div>
+
+                        <CardStreamingBadge
+                          providerInfo={providersMap?.[`tv-${show.tmdb_id}`]}
+                          activeProviderIds={activeProviderIds}
+                          networks={meta?.networks}
+                        />
                       </div>
                     </div>
 

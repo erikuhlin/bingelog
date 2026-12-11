@@ -24,6 +24,9 @@ create policy "Användare kan uppdatera sin egen profil"
   on public.profiles for update
   using (auth.uid() = id);
 
+-- Migrering för aktiva streamingtjänster i profilen:
+alter table public.profiles add column if not exists active_providers integer[] default '{}';
+
 -- Trigger för att skapa profil automatiskt vid ny användarregistrering
 create or replace function public.handle_new_user()
 returns trigger as $$

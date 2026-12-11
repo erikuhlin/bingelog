@@ -2,11 +2,13 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { Bookmark, Sparkles, LogOut, ChevronDown, User } from 'lucide-react';
+import { Bookmark, Sparkles, LogOut, ChevronDown, Tv } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useUserProviders } from '@/context/UserProvidersContext';
 
 export default function UserMenu() {
   const { user, signOut } = useAuth();
+  const { activeProviderIds, isLoaded, openProvidersModal } = useUserProviders();
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -62,6 +64,29 @@ export default function UserMenu() {
             <Bookmark className="w-4 h-4 text-[#E9A23B]" />
             <span>Mitt bibliotek</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false);
+              openProvidersModal();
+            }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[#ECE9E3] hover:bg-[#1E2531] transition-colors text-left cursor-pointer"
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Tv className="w-4 h-4 text-[#E9A23B] flex-shrink-0" />
+              <span className="truncate">Mina streamingtjänster</span>
+            </span>
+            {isLoaded && activeProviderIds.length > 0 ? (
+              <span className="px-1.5 py-0.5 rounded-md bg-[#6FA98A]/15 text-[#6FA98A] border border-[#6FA98A]/30 text-[10px] font-bold flex-shrink-0">
+                {activeProviderIds.length} aktiva
+              </span>
+            ) : (
+              <span className="text-[10px] font-semibold text-[#8D97A8] flex-shrink-0">
+                Välj
+              </span>
+            )}
+          </button>
 
           <Link
             href="/"

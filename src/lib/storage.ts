@@ -1,8 +1,47 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserMediaRecord, WatchedEpisodeRecord, MediaType, WatchStatus } from './types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabase/client';
 
 const LOCAL_STORAGE_MEDIA_KEY = 'bingelog_user_media';
 const LOCAL_STORAGE_EPISODES_KEY = 'bingelog_watched_episodes';
+const LOCAL_STORAGE_PROVIDERS_KEY = 'bingelog_active_providers';
+
+function sanitizeProviderIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  const clean: number[] = [];
+  for (const val of raw) {
+    const num = typeof val === 'number' ? val : Number(val);
+    if (Number.isInteger(num) && num > 0 && !seen.has(num)) {
+      seen.add(num);
+      clean.push(num);
+    }
+  }
+  return clean;
+}
+
+export function getLocalActiveProviders(): number[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_PROVIDERS_KEY);
+    return raw ? sanitizeProviderIds(JSON.parse(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalActiveProviders(providerIds: number[], emitEvent: boolean = true): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = sanitizeProviderIds(providerIds);
+    localStorage.setItem(LOCAL_STORAGE_PROVIDERS_KEY, JSON.stringify(clean));
+    if (emitEvent) {
+      window.dispatchEvent(new Event('bingelog_providers_changed'));
+    }
+  } catch (err) {
+    console.error('Failed to save active providers to localStorage:', err);
+  }
+}
 
 // Helper for local state
 export function getLocalMedia(): UserMediaRecord[] {
@@ -54,6 +93,7 @@ export function clearLocalData(): void {
   try {
     localStorage.removeItem(LOCAL_STORAGE_MEDIA_KEY);
     localStorage.removeItem(LOCAL_STORAGE_EPISODES_KEY);
+    localStorage.removeItem(LOCAL_STORAGE_PROVIDERS_KEY);
   } catch (err) {
     console.error('Failed to clear local storage:', err);
   }
@@ -833,8 +873,121 @@ export async function syncLocalDataToSupabase(userId: string): Promise<void> {
       saveLocalWatchedEpisodes(Array.from(epMap.values()), false);
     }
 
+    // Sync active streaming providers
+    const localProviders = getLocalActiveProviders();
+    const { data: { user } } = await supabase.auth.getUser();
+    const cloudProviders = await readCloudActiveProviders(supabase, userId, user?.user_metadata);
+
+    if (cloudProviders !== null && (cloudProviders.length > 0 || localProviders.length === 0)) {
+      saveLocalActiveProviders(cloudProviders, false);
+    } else if (localProviders.length > 0) {
+      await pushActiveProvidersToCloud(supabase, userId, localProviders);
+    }
+
+    window.dispatchEvent(new Event('bingelog_providers_changed'));
     window.dispatchEvent(new Event('bingelog_storage_changed'));
   } catch (err) {
     console.error('Error syncing local data to Supabase:', err);
   }
+}
+
+async function readCloudActiveProviders(
+  supabase: SupabaseClient,
+  userId: string,
+  userMetadata?: Record<string, unknown>
+): Promise<number[] | null> {
+  let profileProviders: number[] | null = null;
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('active_providers')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (!error && data && Array.isArray((data as { active_providers?: unknown }).active_providers)) {
+      profileProviders = sanitizeProviderIds((data as { active_providers?: unknown }).active_providers);
+    }
+  } catch {
+    // Ignore if active_providers column does not exist yet
+  }
+
+  const metaRaw = userMetadata?.active_providers;
+  const metaProviders = Array.isArray(metaRaw) ? sanitizeProviderIds(metaRaw) : null;
+
+  if (profileProviders !== null && profileProviders.length > 0) {
+    return profileProviders;
+  }
+  if (metaProviders !== null) {
+    return metaProviders;
+  }
+  return profileProviders;
+}
+
+async function pushActiveProvidersToCloud(
+  supabase: SupabaseClient,
+  userId: string,
+  clean: number[]
+): Promise<void> {
+  try {
+    await supabase
+      .from('profiles')
+      .update({ active_providers: clean })
+      .eq('id', userId);
+  } catch {
+    // Ignore if profiles.active_providers column is not migrated yet
+  }
+
+  try {
+    await supabase.auth.updateUser({
+      data: { active_providers: clean },
+    });
+  } catch (err) {
+    console.error('Failed to update active_providers in auth metadata:', err);
+  }
+}
+
+export async function getUserActiveProviders(): Promise<number[]> {
+  const local = getLocalActiveProviders();
+  const supabase = getSupabaseClient();
+
+  if (supabase) {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return local;
+
+      const cloud = await readCloudActiveProviders(supabase, user.id, user.user_metadata);
+      if (cloud !== null && (cloud.length > 0 || local.length === 0)) {
+        saveLocalActiveProviders(cloud, false);
+        return cloud;
+      }
+
+      if (local.length > 0) {
+        await pushActiveProvidersToCloud(supabase, user.id, local);
+        return local;
+      }
+    } catch (err) {
+      console.error('Error fetching active providers from Supabase:', err);
+    }
+  }
+
+  return local;
+}
+
+export async function saveUserActiveProviders(providerIds: number[]): Promise<number[]> {
+  const clean = sanitizeProviderIds(providerIds);
+  saveLocalActiveProviders(clean, true);
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        await pushActiveProvidersToCloud(supabase, user.id, clean);
+      }
+    } catch (err) {
+      console.error('Error saving active providers to Supabase:', err);
+    }
+  }
+
+  return clean;
 }

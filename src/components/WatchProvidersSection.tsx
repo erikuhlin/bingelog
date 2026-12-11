@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Tv, ExternalLink, Info } from 'lucide-react';
+import { Tv, ExternalLink, Info, Check, Lock } from 'lucide-react';
 import { WatchProvider } from '@/lib/types';
 import { getImageUrl } from '@/lib/tmdb';
+import { useUserProviders } from '@/context/UserProvidersContext';
+import { normalizeSwedishProviderId } from '@/lib/streamingServices';
 
 interface WatchProvidersSectionProps {
   providers?: {
@@ -18,13 +20,17 @@ interface WatchProvidersSectionProps {
   mediaType?: 'movie' | 'tv';
 }
 
-function ProviderItem({ p }: { p: WatchProvider }) {
+function ProviderItem({ p, isActive = false }: { p: WatchProvider; isActive?: boolean }) {
   const [imgErr, setImgErr] = useState(false);
 
   return (
     <div
       title={p.provider_name}
-      className="group flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/60 transition-all shadow-sm"
+      className={`group flex items-center gap-2.5 px-3 py-2 rounded-xl border transition-all shadow-sm ${
+        isActive
+          ? 'border-[#6FA98A]/70 bg-[#6FA98A]/10'
+          : 'bg-[#1E2531] border-[#2B3443] hover:border-[#E9A23B]/60'
+      }`}
     >
       {imgErr || !p.logo_path ? (
         <div className="w-7 h-7 rounded-lg bg-[#0F1218] text-[#ECE9E3] font-bold text-xs flex items-center justify-center border border-[#2B3443]">
@@ -39,6 +45,12 @@ function ProviderItem({ p }: { p: WatchProvider }) {
         />
       )}
       <span className="text-xs font-semibold text-[#ECE9E3]">{p.provider_name}</span>
+      {isActive && (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#6FA98A]/20 text-[#6FA98A] border border-[#6FA98A]/30 text-[10px] font-bold">
+          <Check className="w-2.5 h-2.5 stroke-[3]" />
+          <span>Du har denna</span>
+        </span>
+      )}
     </div>
   );
 }
@@ -50,6 +62,7 @@ export default function WatchProvidersSection({
   isUpcoming,
   mediaType,
 }: WatchProvidersSectionProps) {
+  const { activeProviderIds, isLoaded, isProviderActive, openProvidersModal } = useUserProviders();
   const stream = providers?.flatrate || [];
   const rent = providers?.rent || [];
   const buy = providers?.buy || [];
@@ -57,14 +70,55 @@ export default function WatchProvidersSection({
 
   const displayService = releaseService || networks?.[0]?.name;
 
+  const checkProviderActive = (p: WatchProvider) =>
+    isLoaded && isProviderActive(normalizeSwedishProviderId(p.provider_id, p.provider_name));
+
+  const hasActiveServices = isLoaded && activeProviderIds.length > 0;
+  const hasMatchingActive = stream.some((p) => checkProviderActive(p));
+
   return (
     <div className="p-4 md:p-5 rounded-2xl bg-[#171C25] border border-[#2B3443] shadow-lg space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Tv className="w-4 h-4 text-[#E9A23B]" />
-          <h3 className="text-xs md:text-sm font-bold uppercase tracking-wider text-[#ECE9E3]">
-            {isUpcoming ? 'Var kommer den att visas?' : 'Var kan man se den i Sverige?'}
-          </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
+            <Tv className="w-4 h-4 text-[#E9A23B]" />
+            <h3 className="text-xs md:text-sm font-bold uppercase tracking-wider text-[#ECE9E3]">
+              {isUpcoming ? 'Var kommer den att visas?' : 'Var kan man se den i Sverige?'}
+            </h3>
+          </div>
+
+          {isLoaded && stream.length > 0 && (
+            hasActiveServices ? (
+              hasMatchingActive ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#6FA98A]/15 text-[#6FA98A] border border-[#6FA98A]/30 text-[11px] font-bold">
+                  <Check className="w-3 h-3 stroke-[2.5]" />
+                  <span>Ingår i dina tjänster</span>
+                </span>
+              ) : (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E9A23B]/15 text-[#E9A23B] border border-[#E9A23B]/30 text-[11px] font-bold">
+                    <Lock className="w-3 h-3" />
+                    <span>Kräver annan tjänst</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={openProvidersModal}
+                    className="text-[11px] font-semibold text-[#8D97A8] hover:text-[#E9A23B] underline underline-offset-2 transition-colors cursor-pointer"
+                  >
+                    Ändra mina tjänster
+                  </button>
+                </div>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={openProvidersModal}
+                className="text-[11px] font-semibold text-[#E9A23B] hover:underline transition-colors cursor-pointer"
+              >
+                Välj dina tjänster
+              </button>
+            )
+          )}
         </div>
         {providers?.link && (
           <a
@@ -129,7 +183,7 @@ export default function WatchProvidersSection({
               </span>
               <div className="flex flex-wrap items-center gap-2.5">
                 {stream.map((p) => (
-                  <ProviderItem key={p.provider_id} p={p} />
+                  <ProviderItem key={p.provider_id} p={p} isActive={checkProviderActive(p)} />
                 ))}
               </div>
             </div>

@@ -219,3 +219,16 @@ export interface WatchedEpisodeRecord {
   episode_number: number;
   watched_at?: string;
 }
+
+export interface LibraryProviderInfo {
+  stream: WatchProvider[]; // Svenska flatrate + free + ads (normaliserade & deduplicerade)
+  rent: WatchProvider[];
+  buy: WatchProvider[];
+  link?: string;
+}
+
+export type AvailabilityCategory =
+  | 'watchable'
+  | 'other_service'
+  | 'rent_buy_only'
+  | 'unavailable';

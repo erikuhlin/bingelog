@@ -2,12 +2,22 @@
 
 import { useRef, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
+import type { LibraryProviderInfo } from './types';
 
 // In-memory module caches to avoid repeated network calls and UI flashing when navigating back
 const pageSectionsCache = new Map<string, any>();
 const streamingNewsCache = new Map<string, any>();
 let continueWatchingCache: { active: any[]; meta: Record<number, any> } | null = null;
 let forYouCache: { items: any[]; libraryCount: number } | null = null;
+let libraryProvidersCache: Record<string, LibraryProviderInfo> = {};
+
+export function getCachedLibraryProviders(): Record<string, LibraryProviderInfo> {
+  return libraryProvidersCache;
+}
+
+export function mergeCachedLibraryProviders(entries: Record<string, LibraryProviderInfo>): void {
+  libraryProvidersCache = { ...libraryProvidersCache, ...entries };
+}
 
 export function getCachedPageSections(key: string): any | null {
   return pageSectionsCache.get(key) || null;

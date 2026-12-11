@@ -56,11 +56,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(newSession?.user ?? null);
       setLoading(false);
 
+      if (event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') {
+        return;
+      }
+
       if (newSession?.user) {
         await syncLocalDataToSupabase(newSession.user.id);
         window.dispatchEvent(new Event('bingelog_storage_changed'));
       } else if (event === 'SIGNED_OUT') {
         clearLocalData();
+        window.dispatchEvent(new Event('bingelog_providers_changed'));
         window.dispatchEvent(new Event('bingelog_storage_changed'));
       }
     });
@@ -158,6 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    window.dispatchEvent(new Event('bingelog_providers_changed'));
     window.dispatchEvent(new Event('bingelog_storage_changed'));
   };
 

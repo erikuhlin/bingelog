@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import UserMenu from './UserMenu';
 import NotificationBell from './NotificationBell';
 import AuthModal from './AuthModal';
+import StreamingServicesModal from './StreamingServicesModal';
 import BrandLogo from './BrandLogo';
 import SearchOverlay from './SearchOverlay';
 import { clearPageScrollState } from '@/lib/scrollRestoration';
@@ -199,6 +200,9 @@ export default function Navbar() {
 
       {/* Global Auth Modal */}
       <AuthModal />
+
+      {/* Global Streaming Services Modal */}
+      <StreamingServicesModal />
 
       {/* Global Search Overlay */}
       <SearchOverlay

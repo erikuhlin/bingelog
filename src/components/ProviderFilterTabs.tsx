@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { SWEDISH_STREAMING_PROVIDERS, getImageUrl } from '@/lib/tmdb';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Check } from 'lucide-react';
+import { useUserProviders } from '@/context/UserProvidersContext';
 
 interface ProviderFilterTabsProps {
   selectedProviderIds: number[];
@@ -36,6 +37,8 @@ export default function ProviderFilterTabs({
   selectedProviderIds,
   onSelectProvider,
 }: ProviderFilterTabsProps) {
+  const { activeProviderIds, isLoaded } = useUserProviders();
+
   const toggle = (id: number) => {
     if (selectedProviderIds.includes(id)) {
       onSelectProvider(selectedProviderIds.filter((p) => p !== id));
@@ -45,6 +48,12 @@ export default function ProviderFilterTabs({
   };
 
   const isNoneSelected = selectedProviderIds.length === 0;
+  const activeSet = new Set(activeProviderIds);
+  const isMyServicesSelected =
+    isLoaded &&
+    activeProviderIds.length > 0 &&
+    selectedProviderIds.length === activeSet.size &&
+    selectedProviderIds.every((id) => activeSet.has(id));
 
   return (
     <div className="w-full max-w-full overflow-x-auto pb-2 scrollbar-none overscroll-x-contain">
@@ -53,7 +62,7 @@ export default function ProviderFilterTabs({
         <button
           type="button"
           onClick={() => onSelectProvider([])}
-          className={`flex items-center gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex-shrink-0 ${
+          className={`flex items-center gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex-shrink-0 cursor-pointer ${
             isNoneSelected
               ? 'bg-[#E9A23B] text-[#0F1218] shadow-lg shadow-[#E9A23B]/30 ring-2 ring-[#E9A23B]/50'
               : 'bg-[#171C25] text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#1E2531] border border-[#2B3443]'
@@ -62,6 +71,22 @@ export default function ProviderFilterTabs({
           <Sparkles className={`w-3.5 h-3.5 ${isNoneSelected ? 'text-[#0F1218]' : 'text-[#E9A23B]'}`} />
           <span>Alla streamingtjänster</span>
         </button>
+
+        {/* User's active services shortcut pill */}
+        {isLoaded && activeProviderIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onSelectProvider(isMyServicesSelected ? [] : activeProviderIds)}
+            className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl text-xs font-bold whitespace-nowrap transition-all flex-shrink-0 border cursor-pointer ${
+              isMyServicesSelected
+                ? 'bg-[#6FA98A] text-[#0F1218] border-[#6FA98A] shadow-lg shadow-[#6FA98A]/25 ring-2 ring-[#6FA98A]/40'
+                : 'bg-[#171C25] text-[#6FA98A] border-[#6FA98A]/40 hover:bg-[#1E2531]'
+            }`}
+          >
+            <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+            <span>Mina tjänster ({activeProviderIds.length})</span>
+          </button>
+        )}
 
         {/* Streaming services — multi-select */}
         {SWEDISH_STREAMING_PROVIDERS.map((provider) => {

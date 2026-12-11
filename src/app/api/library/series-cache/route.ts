@@ -22,6 +22,11 @@ interface SeriesMetadata {
     season_number: number;
     name?: string;
   } | null;
+  networks?: {
+    id: number;
+    name: string;
+    logo_path: string | null;
+  }[];
 }
 
 // In-memory cache for serverless invocation reuse
@@ -40,7 +45,7 @@ export async function GET(request: Request) {
     .split(',')
     .map((id) => parseInt(id.trim(), 10))
     .filter((id) => !isNaN(id) && id > 0)
-    .slice(0, 30); // Cap at 30 items per batch
+    .slice(0, 60); // Cap at 60 items per batch
 
   const apiKey = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
   const now = Date.now();
@@ -88,13 +93,25 @@ export async function GET(request: Request) {
                   }
                 : null,
               seasons: (data.seasons || [])
-                .filter((s: any) => s.season_number > 0)
-                .map((s: any) => ({
+                .filter((s: { season_number: number }) => s.season_number > 0)
+                .map((s: {
+                  season_number: number;
+                  episode_count?: number;
+                  name?: string;
+                  air_date?: string | null;
+                }) => ({
                   season_number: s.season_number,
                   episode_count: s.episode_count || 0,
                   name: s.name,
                   air_date: s.air_date || null,
                 })),
+              networks: Array.isArray(data.networks)
+                ? data.networks.map((n: { id: number; name: string; logo_path?: string | null }) => ({
+                    id: n.id,
+                    name: n.name,
+                    logo_path: n.logo_path || null,
+                  }))
+                : undefined,
             };
 
             memoryCache[id] = { data: seriesInfo, timestamp: now };
