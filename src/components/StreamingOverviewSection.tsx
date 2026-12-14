@@ -177,7 +177,7 @@ export default function StreamingOverviewSection({
   onSelectAvailabilityFilter,
 }: StreamingOverviewSectionProps) {
   const { activeProviderIds, isLoaded, openProvidersModal, toggleProvider } = useUserProviders();
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const overview = useMemo(
     () =>
@@ -197,36 +197,79 @@ export default function StreamingOverviewSection({
 
   if (activeProviderIds.length === 0) {
     return (
-      <section
-        aria-label="Streamingöverblick"
-        className="p-4 sm:p-5 rounded-2xl bg-[#171C25] border border-[#2B3443] shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-      >
-        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-[#E9A23B]/15 border border-[#E9A23B]/30 text-[#E9A23B] flex items-center justify-center flex-shrink-0">
-            <Tv className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-bold text-[#ECE9E3]">
-              Välj vilka streamingtjänster du har aktiva just nu
-            </h2>
-            <p className="text-xs text-[#8D97A8] mt-0.5 leading-relaxed max-w-2xl">
-              Se direkt vilka titlar i ditt bibliotek du kan titta på idag, vilka som kräver en annan tjänst och vilka prenumerationer du faktiskt behöver just nu.
+      <section aria-label="Streamingöverblick">
+        <div className="px-3.5 py-2.5 rounded-xl bg-[#171C25]/85 border border-[#2B3443] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-[#E9A23B]/15 border border-[#E9A23B]/30 text-[#E9A23B] flex items-center justify-center flex-shrink-0">
+              <Tv className="w-3.5 h-3.5" />
+            </div>
+            <p className="text-xs text-[#ECE9E3] font-medium leading-snug">
+              Välj dina aktiva streamingtjänster för att se vad du kan titta på nu
             </p>
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={openProvidersModal}
-          className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold whitespace-nowrap shadow-md shadow-[#E9A23B]/20 transition-all cursor-pointer flex-shrink-0"
-        >
-          Välj mina tjänster
-        </button>
+          <button
+            type="button"
+            onClick={openProvidersModal}
+            className="w-full sm:w-auto px-3 py-1.5 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold whitespace-nowrap shadow-sm shadow-[#E9A23B]/20 transition-all cursor-pointer flex-shrink-0"
+          >
+            Välj tjänster
+          </button>
+        </div>
       </section>
     );
   }
 
   const { activeSummaries, otherSummaries, totals } = overview;
+
+  if (!isExpanded) {
+    return (
+      <section aria-label="Streamingöverblick">
+        <button
+          type="button"
+          onClick={() => setIsExpanded(true)}
+          aria-expanded={false}
+          className="w-full px-3 py-2 sm:px-3.5 rounded-xl bg-[#171C25]/85 hover:bg-[#1E2531]/90 border border-[#2B3443] hover:border-[#E9A23B]/40 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Tv className="w-3.5 h-3.5 text-[#E9A23B] flex-shrink-0" />
+            <span className="text-xs font-bold text-[#ECE9E3] whitespace-nowrap">
+              Streamingöverblick
+            </span>
+            <span className="flex items-center gap-1.5 text-[11px] truncate min-w-0">
+              {providersLoading ? (
+                <Loader2 className="w-3 h-3 animate-spin text-[#E9A23B] flex-shrink-0" />
+              ) : (
+                <>
+                  <span className="text-[#6FA98A] font-semibold whitespace-nowrap">
+                    {totals.watchableActionable} att se
+                  </span>
+                  {totals.otherServiceActionable > 0 && (
+                    <>
+                      <span className="text-[#2B3443]">·</span>
+                      <span className="text-[#E9A23B] font-semibold whitespace-nowrap">
+                        {totals.otherServiceActionable} annan tjänst
+                      </span>
+                    </>
+                  )}
+                  {totals.pauseCandidatesCount > 0 && (
+                    <span className="hidden sm:inline text-[#8D97A8] whitespace-nowrap">
+                      · {totals.pauseCandidatesCount} kan ev. pausas
+                    </span>
+                  )}
+                </>
+              )}
+            </span>
+          </div>
+
+          <span className="flex items-center gap-1 text-[11px] font-semibold text-[#8D97A8] flex-shrink-0">
+            <span>Visa</span>
+            <ChevronDown className="w-3.5 h-3.5" />
+          </span>
+        </button>
+      </section>
+    );
+  }
 
   return (
     <section

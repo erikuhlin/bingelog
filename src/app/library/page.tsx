@@ -781,35 +781,37 @@ function LibraryContent() {
           totalWatchedEpisodes={totalEpisodesCount}
           totalRuntimeMinutes={totalRuntimeMinutes}
         />
-      </div>
 
-      {/* Streaming Overview & Subscription Helper */}
-      <StreamingOverviewSection
-        items={items}
-        providersMap={providersMap}
-        providersLoading={providersLoading}
-        seriesMeta={seriesMeta}
-        selectedProviderFilter={selectedProviderId}
-        selectedAvailabilityFilter={availParam}
-        onSelectProviderFilter={(providerId, availability) => {
-          const shouldResetStatus =
-            providerId !== null && (statusParam === 'completed' || statusParam === 'dropped');
-          updateUrl({
-            provider: providerId ? String(providerId) : null,
-            avail: availability ?? (providerId ? availParam : 'all'),
-            ...(shouldResetStatus ? { status: null } : {}),
-          });
-        }}
-        onSelectAvailabilityFilter={(avail) => {
-          const shouldResetStatus =
-            avail !== 'all' && (statusParam === 'completed' || statusParam === 'dropped');
-          updateUrl({
-            avail: avail === 'all' ? null : avail,
-            provider: null,
-            ...(shouldResetStatus ? { status: null } : {}),
-          });
-        }}
-      />
+        {/* Streaming Overview & Subscription Helper */}
+        <div className="mt-3">
+          <StreamingOverviewSection
+            items={items}
+            providersMap={providersMap}
+            providersLoading={providersLoading}
+            seriesMeta={seriesMeta}
+            selectedProviderFilter={selectedProviderId}
+            selectedAvailabilityFilter={availParam}
+            onSelectProviderFilter={(providerId, availability) => {
+              const shouldResetStatus =
+                providerId !== null && (statusParam === 'completed' || statusParam === 'dropped');
+              updateUrl({
+                provider: providerId ? String(providerId) : null,
+                avail: availability ?? (providerId ? availParam : 'all'),
+                ...(shouldResetStatus ? { status: null } : {}),
+              });
+            }}
+            onSelectAvailabilityFilter={(avail) => {
+              const shouldResetStatus =
+                avail !== 'all' && (statusParam === 'completed' || statusParam === 'dropped');
+              updateUrl({
+                avail: avail === 'all' ? null : avail,
+                provider: null,
+                ...(shouldResetStatus ? { status: null } : {}),
+              });
+            }}
+          />
+        </div>
+      </div>
 
       {/* 2. "Fortsätt titta" & "Väntar på ny säsong" */}
       <ContinueWatchingRow
