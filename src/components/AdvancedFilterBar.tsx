@@ -4,15 +4,23 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Film, Tv, RotateCcw, User, Search, X, Loader2, Check } from 'lucide-react';
 import { MOCK_GENRES } from '@/lib/mock-data';
 import { MediaType, PersonSearchResult } from '@/lib/types';
-import { searchMultiLive, getImageUrl, SWEDISH_STREAMING_PROVIDERS } from '@/lib/tmdb';
+import { searchPersonsLive, getImageUrl, SWEDISH_STREAMING_PROVIDERS } from '@/lib/tmdb';
 import { useUserProviders } from '@/context/UserProvidersContext';
 import { DECADE_OPTIONS, EXACT_YEAR_OPTIONS, LANGUAGE_OPTIONS } from '@/lib/filterUtils';
+
+const MAX_GENRES = 3;
+
+const DEPARTMENT_LABELS: Record<string, string> = {
+  Acting: 'Skådespelare',
+  Directing: 'Regi',
+  Writing: 'Manus',
+};
 
 interface AdvancedFilterBarProps {
   mediaType: 'all' | MediaType;
   onMediaTypeChange: (type: 'all' | MediaType) => void;
-  genreId: number | null;
-  onGenreChange: (id: number | null) => void;
+  genreIds: number[];
+  onGenresChange: (ids: number[]) => void;
   minRating: number | null;
   onMinRatingChange: (rating: number | null) => void;
   year: string | null;
@@ -34,8 +42,8 @@ interface AdvancedFilterBarProps {
 export default function AdvancedFilterBar({
   mediaType,
   onMediaTypeChange,
-  genreId,
-  onGenreChange,
+  genreIds,
+  onGenresChange,
   minRating,
   onMinRatingChange,
   year,
@@ -79,8 +87,8 @@ export default function AdvancedFilterBar({
     setIsSearchingPerson(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await searchMultiLive(trimmed);
-        setPersonResults(res.actors || []);
+        const actors = await searchPersonsLive(trimmed, 8);
+        setPersonResults(actors);
         setIsPersonDropdownOpen(true);
       } catch (err) {
         console.error('Failed to search persons:', err);
@@ -243,7 +251,15 @@ export default function AdvancedFilterBar({
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-[#ECE9E3] truncate">{actor.name}</p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-xs font-bold text-[#ECE9E3] truncate">{actor.name}</p>
+                            {actor.known_for_department &&
+                              DEPARTMENT_LABELS[actor.known_for_department] && (
+                                <span className="text-[10px] font-medium text-[#8D97A8] flex-shrink-0">
+                                  · {DEPARTMENT_LABELS[actor.known_for_department]}
+                                </span>
+                              )}
+                          </div>
                           {knownFor && (
                             <p className="text-[10px] text-[#8D97A8] truncate mt-0.5">
                               Känd för: {knownFor}
@@ -265,12 +281,12 @@ export default function AdvancedFilterBar({
         </div>
       )}
 
-      {/* 2. Grid of standard filters: Format, Genre, Utgivningsår, Svenskt innehåll, Lägsta betyg */}
+      {/* 2. Grid of standard filters: Format, År / Decennium, Originalspråk, Lägsta betyg */}
       <div
         className={
           hideMediaType
-            ? 'grid grid-cols-2 lg:grid-cols-4 gap-3'
-            : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4'
+            ? 'grid grid-cols-1 sm:grid-cols-3 gap-3'
+            : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'
         }
       >
         {/* Format */}
@@ -319,27 +335,8 @@ export default function AdvancedFilterBar({
           </div>
         )}
 
-        {/* Genre */}
-        <div className={hideMediaType ? 'col-span-1' : undefined}>
-          <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
-            Genre
-          </label>
-          <select
-            value={genreId || ''}
-            onChange={(e) => onGenreChange(e.target.value ? parseInt(e.target.value, 10) : null)}
-            className="w-full bg-[#0F1218] border border-[#2B3443] rounded-xl px-3 py-2 text-xs text-[#ECE9E3] focus:outline-none focus:border-[#E9A23B] cursor-pointer"
-          >
-            <option value="">Alla genrer</option>
-            {MOCK_GENRES.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
         {/* År / Decennium */}
-        <div className={hideMediaType ? 'col-span-1' : undefined}>
+        <div>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
             År / Decennium
           </label>
@@ -367,7 +364,7 @@ export default function AdvancedFilterBar({
         </div>
 
         {/* Originalspråk */}
-        <div className={hideMediaType ? 'col-span-2 sm:col-span-1' : undefined}>
+        <div>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
             Originalspråk
           </label>
@@ -385,7 +382,7 @@ export default function AdvancedFilterBar({
         </div>
 
         {/* Lägsta betyg */}
-        <div className={hideMediaType ? 'col-span-2 sm:col-span-1' : undefined}>
+        <div>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
             Lägsta betyg
           </label>
@@ -407,6 +404,62 @@ export default function AdvancedFilterBar({
                 {r.label}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Genrer (multi-select pills, max 3) */}
+        <div className="col-span-full pt-3 border-t border-[#2B3443]/60">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <label className="text-[11px] font-semibold text-[#8D97A8]">Genrer</label>
+              {genreIds.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E9A23B]/15 text-[#E9A23B] border border-[#E9A23B]/30 whitespace-nowrap">
+                  {genreIds.length}/{MAX_GENRES} valda
+                  {genreIds.length >= 2 && ' · Matchar alla'}
+                </span>
+              )}
+            </div>
+            {genreIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onGenresChange([])}
+                className="px-2 py-0.5 rounded-full text-[11px] font-semibold text-[#8D97A8] hover:text-[#ECE9E3] bg-[#0F1218] hover:bg-[#1E2531] border border-[#2B3443] transition-colors cursor-pointer"
+              >
+                Rensa
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {MOCK_GENRES.filter(
+              (g) => (g.id !== 10765 && g.id !== 10759) || genreIds.includes(g.id)
+            ).map((g) => {
+              const isSelected = genreIds.includes(g.id);
+              const isDisabled = !isSelected && genreIds.length >= MAX_GENRES;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  disabled={isDisabled}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    if (isSelected) {
+                      onGenresChange(genreIds.filter((id) => id !== g.id));
+                    } else if (genreIds.length < MAX_GENRES) {
+                      onGenresChange([...genreIds, g.id]);
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all ${
+                    isSelected
+                      ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] font-bold shadow-sm cursor-pointer'
+                      : isDisabled
+                      ? 'bg-[#0F1218] text-[#8D97A8] border-[#2B3443] opacity-45 cursor-not-allowed'
+                      : 'bg-[#0F1218] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3] hover:border-[#8D97A8] cursor-pointer'
+                  }`}
+                >
+                  {g.name}
+                </button>
+              );
+            })}
           </div>
         </div>
 

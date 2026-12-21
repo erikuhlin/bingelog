@@ -52,7 +52,7 @@ export default function SearchOverlay({
   // Advanced filter states
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [mediaType, setMediaType] = useState<'all' | MediaType>('all');
-  const [genreId, setGenreId] = useState<number | null>(null);
+  const [genreIds, setGenreIds] = useState<number[]>([]);
   const [minRating, setMinRating] = useState<number | null>(null);
   const [year, setYear] = useState<string | null>(null);
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(null);
@@ -225,7 +225,7 @@ export default function SearchOverlay({
     if (selectedPersons.length > 0) params.set('person', selectedPersons.map((p) => p.id).join(','));
     if (providerIds.length > 0) params.set('providers', providerIds.join(','));
     if (mediaType !== 'all') params.set('type', mediaType);
-    if (genreId) params.set('genre', String(genreId));
+    if (genreIds.length > 0) params.set('genre', genreIds.join(','));
     if (minRating) params.set('minRating', String(minRating));
     if (year) params.set('year', year);
     if (originalLanguage) params.set('lang', originalLanguage);
@@ -236,7 +236,7 @@ export default function SearchOverlay({
 
   const handleResetAdvanced = () => {
     setMediaType('all');
-    setGenreId(null);
+    setGenreIds([]);
     setMinRating(null);
     setYear(null);
     setOriginalLanguage(null);
@@ -249,7 +249,7 @@ export default function SearchOverlay({
     (selectedPersons.length > 0 ? 1 : 0) +
     (providerIds.length > 0 ? 1 : 0) +
     (mediaType !== 'all' ? 1 : 0) +
-    (genreId !== null ? 1 : 0) +
+    genreIds.length +
     (minRating !== null ? 1 : 0) +
     (year !== null ? 1 : 0) +
     (originalLanguage !== null ? 1 : 0) +
@@ -363,8 +363,8 @@ export default function SearchOverlay({
               <AdvancedFilterBar
                 mediaType={mediaType}
                 onMediaTypeChange={setMediaType}
-                genreId={genreId}
-                onGenreChange={setGenreId}
+                genreIds={genreIds}
+                onGenresChange={setGenreIds}
                 minRating={minRating}
                 onMinRatingChange={setMinRating}
                 year={year}

@@ -129,9 +129,9 @@ export default function ForYouSection({
     return activeData.items.filter((item) => !watchedKeys.has(`${item.media_type}-${item.id}`));
   }, [activeData.items, hideWatched, watchedKeys]);
 
-  // If user has no items in library yet, show onboarding card only when signed in
+  // If user has no items in library yet, show onboarding card only when signed in on main overview
   if (libraryCount === 0) {
-    if (!user) return null;
+    if (!user || mediaType !== 'all') return null;
     return (
       <section className="mb-8 sm:mb-12 relative w-full overflow-hidden">
         <div className="bg-gradient-to-r from-[#171C25] to-[#1E2531] border border-[#2B3443] rounded-3xl p-5 sm:p-7 relative overflow-hidden shadow-xl">
@@ -190,7 +190,7 @@ export default function ForYouSection({
 
   return (
     <HorizontalMediaRow
-      rowId="for_you"
+      rowId={`for_you_${mediaType}`}
       title={rowTitle}
       description={rowDesc}
       badge="Skräddarsytt"

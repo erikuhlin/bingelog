@@ -1,7 +1,7 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { Star, Clock, Calendar, ArrowLeft, Film, Tv, Sparkles, UserCheck, Clapperboard, User } from 'lucide-react';
+import { Star, Clock, Calendar, ArrowLeft, Film, Tv, Sparkles, UserCheck, Clapperboard, User, Layers } from 'lucide-react';
 import { getMediaDetails, getImageUrl, getBackdropUrl } from '@/lib/tmdb';
 import { MediaType } from '@/lib/types';
 import EpisodeTracker from '@/components/EpisodeTracker';
@@ -10,6 +10,7 @@ import MediaActionsBar from '@/components/MediaActionsBar';
 import DetailBackButton from '@/components/DetailBackButton';
 import OverviewSection from '@/components/OverviewSection';
 import DetailTrailerPlayer from '@/components/DetailTrailerPlayer';
+import DetailCollectionSection from '@/components/DetailCollectionSection';
 import DetailRecommendationsSection from '@/components/DetailRecommendationsSection';
 
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -454,6 +455,18 @@ export default async function MediaDetailPage({ params }: PageProps) {
                 </div>
               )}
 
+              {media.collection && media.collection.parts.length >= 2 && (
+                <a
+                  href="#filmserie"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E2531]/80 border border-[#E9A23B]/35 hover:border-[#E9A23B] text-xs font-semibold text-[#ECE9E3] hover:text-[#E9A23B] transition-all"
+                >
+                  <Layers className="w-3.5 h-3.5 text-[#E9A23B]" />
+                  <span>
+                    Ingår i {media.collection.name} ({media.collection.parts.length} filmer)
+                  </span>
+                </a>
+              )}
+
               {/* Handling (Overview) - Fills the central desktop canvas */}
               <OverviewSection
                 overview={media.overview}
@@ -634,6 +647,18 @@ export default async function MediaDetailPage({ params }: PageProps) {
                       </Link>
                     ))}
                   </div>
+                )}
+
+                {media.collection && media.collection.parts.length >= 2 && (
+                  <a
+                    href="#filmserie"
+                    className="inline-flex items-center gap-1 mt-2 px-2 py-1 rounded-lg bg-[#1E2531]/80 border border-[#E9A23B]/35 text-[10px] font-semibold text-[#ECE9E3] hover:text-[#E9A23B] transition-colors"
+                  >
+                    <Layers className="w-3 h-3 text-[#E9A23B] flex-shrink-0" />
+                    <span className="truncate">
+                      {media.collection.name} ({media.collection.parts.length})
+                    </span>
+                  </a>
                 )}
               </div>
             </div>
@@ -908,6 +933,14 @@ export default async function MediaDetailPage({ params }: PageProps) {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Film Collection / Franchise Section */}
+      {media.collection && media.collection.parts.length >= 2 && (
+        <DetailCollectionSection
+          collection={media.collection}
+          currentMovieId={media.id}
+        />
       )}
 
       {/* Recommendations Section */}

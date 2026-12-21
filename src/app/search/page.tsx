@@ -24,7 +24,7 @@ import {
   searchMediaPaginated,
   enrichItemsWithProviders,
   getImageUrl,
-  matchesGenre,
+  matchesAllGenres,
 } from '@/lib/tmdb';
 import { normalizeSwedishProviderId } from '@/lib/streamingServices';
 import {
@@ -47,7 +47,18 @@ function SearchPageContent() {
   // URL parameters
   const queryParam = searchParams.get('q') || '';
   const personParam = searchParams.get('person') || '';
-  const genreParam = searchParams.get('genre') ? parseInt(searchParams.get('genre')!, 10) : null;
+  const genreIdsParam = useMemo(() => {
+    const raw = searchParams.get('genre');
+    if (!raw) return [];
+    return Array.from(
+      new Set(
+        raw
+          .split(',')
+          .map((s) => parseInt(s.trim(), 10))
+          .filter((n) => !Number.isNaN(n) && n > 0)
+      )
+    );
+  }, [searchParams]);
   const ratingParam = searchParams.get('minRating') ? parseFloat(searchParams.get('minRating')!) : null;
   const yearParam = searchParams.get('year') || null;
   const langParam = searchParams.get('lang') || null;
@@ -64,7 +75,7 @@ function SearchPageContent() {
   const { activeProviderIds, isLoaded: providersLoaded } = useUserProviders();
   const [inputQuery, setInputQuery] = useState(queryParam);
   const [mediaType, setMediaType] = useState<'all' | MediaType>(typeParam);
-  const [genreId, setGenreId] = useState<number | null>(genreParam);
+  const [genreIds, setGenreIds] = useState<number[]>(genreIdsParam);
   const [providerIds, setProviderIds] = useState<number[]>(providersParam);
   const isMyServicesSelected = useMemo(() => {
     if (activeProviderIds.length === 0 || providerIds.length !== activeProviderIds.length) {
@@ -79,7 +90,7 @@ function SearchPageContent() {
   const [sortBy, setSortBy] = useState<string>(sortParam);
   const [hideWatched, setHideWatched] = useState(false);
   const [selectedPersons, setSelectedPersons] = useState<PersonSearchResult[]>([]);
-  const [isFilterOpen, setIsFilterOpen] = useState(isAdvancedParam || Boolean(genreParam || ratingParam || yearParam || langParam || providersParam.length > 0));
+  const [isFilterOpen, setIsFilterOpen] = useState(isAdvancedParam || Boolean(genreIdsParam.length > 0 || ratingParam || yearParam || langParam || providersParam.length > 0));
 
   const [rawItems, setRawItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,13 +103,13 @@ function SearchPageContent() {
     setInputQuery(queryParam);
   }, [queryParam]);
 
-  // Sync genreId when genreParam changes in URL
+  // Sync genreIds when genreIdsParam changes in URL
   useEffect(() => {
-    setGenreId(genreParam);
-    if (genreParam) {
+    setGenreIds(genreIdsParam);
+    if (genreIdsParam.length > 0) {
       setIsFilterOpen(true);
     }
-  }, [genreParam]);
+  }, [genreIdsParam]);
 
   // Sync mediaType when typeParam changes in URL
   useEffect(() => {
@@ -162,7 +173,7 @@ function SearchPageContent() {
   const activeFilterCount =
     (selectedPersons.length > 0 ? 1 : 0) +
     (mediaType !== 'all' ? 1 : 0) +
-    (genreId !== null ? 1 : 0) +
+    genreIds.length +
     (providerIds.length > 0 ? 1 : 0) +
     (minRating !== null ? 1 : 0) +
     (year !== null ? 1 : 0) +
@@ -172,7 +183,7 @@ function SearchPageContent() {
   // Reset all filters
   const handleResetFilters = () => {
     setMediaType('all');
-    setGenreId(null);
+    setGenreIds([]);
     setProviderIds([]);
     setMinRating(null);
     setYear(null);
@@ -198,9 +209,9 @@ function SearchPageContent() {
     setMediaType(type);
     updateUrl({ type });
   };
-  const handleGenreChange = (id: number | null) => {
-    setGenreId(id);
-    updateUrl({ genre: id ? String(id) : null });
+  const handleGenresChange = (ids: number[]) => {
+    setGenreIds(ids);
+    updateUrl({ genre: ids.length > 0 ? ids.join(',') : null });
   };
   const handleProviderChange = (ids: number[]) => {
     setProviderIds(ids);
@@ -285,7 +296,7 @@ function SearchPageContent() {
           const params = new URLSearchParams();
           if (mediaType !== 'all') params.set('mediaType', mediaType);
           if (providerIds.length > 0) params.set('providerIds', providerIds.join(','));
-          if (genreId) params.set('genreId', String(genreId));
+          if (genreIds.length > 0) params.set('genreIds', genreIds.join(','));
           if (minRating) params.set('minRating', String(minRating));
           if (year) params.set('year', String(year));
           if (originalLanguage) params.set('originalLanguage', originalLanguage);
@@ -318,7 +329,7 @@ function SearchPageContent() {
     return () => {
       isMounted = false;
     };
-  }, [selectedPersons, queryParam, activeFilterCount, genreId, providerIds, minRating, year, originalLanguage, sortBy, mediaType]);
+  }, [selectedPersons, queryParam, activeFilterCount, genreIds, providerIds, minRating, year, originalLanguage, sortBy, mediaType]);
 
   // Load more pages for text search or discover mode
   const handleLoadMore = async () => {
@@ -348,7 +359,7 @@ function SearchPageContent() {
         const params = new URLSearchParams();
         if (mediaType !== 'all') params.set('mediaType', mediaType);
         if (providerIds.length > 0) params.set('providerIds', providerIds.join(','));
-        if (genreId) params.set('genreId', String(genreId));
+        if (genreIds.length > 0) params.set('genreIds', genreIds.join(','));
         if (minRating) params.set('minRating', String(minRating));
         if (year) params.set('year', String(year));
         if (originalLanguage) params.set('originalLanguage', originalLanguage);
@@ -393,7 +404,7 @@ function SearchPageContent() {
         if (mediaType === 'tv' && item.media_type !== 'tv') return false;
 
         // Genre
-        if (genreId && !matchesGenre(item.genre_ids, genreId)) {
+        if (genreIds.length > 0 && !matchesAllGenres(item.genre_ids, genreIds)) {
           return false;
         }
 
@@ -454,7 +465,7 @@ function SearchPageContent() {
         // Default popularity
         return (b.popularity || 0) - (a.popularity || 0);
       });
-  }, [rawItems, mediaType, genreId, providerIds, year, hideWatched, watchedKeys, minRating, originalLanguage, queryParam, selectedPersons, sortBy]);
+  }, [rawItems, mediaType, genreIds, providerIds, year, hideWatched, watchedKeys, minRating, originalLanguage, queryParam, selectedPersons, sortBy]);
 
   const movieCount = filteredItems.filter((i) => i.media_type === 'movie').length;
   const tvCount = filteredItems.filter((i) => i.media_type === 'tv').length;
@@ -632,19 +643,22 @@ function SearchPageContent() {
               </button>
             )}
 
-            {genreId && (
-              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#E9A23B]/15 border border-[#E9A23B]/30 text-xs font-bold text-[#E9A23B]">
-                <span>Genre: {MOCK_GENRES.find((g) => g.id === genreId)?.name || 'Vald'}</span>
+            {genreIds.map((gid) => (
+              <span
+                key={`genre-chip-${gid}`}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#E9A23B]/15 border border-[#E9A23B]/30 text-xs font-bold text-[#E9A23B]"
+              >
+                <span>{MOCK_GENRES.find((g) => g.id === gid)?.name || 'Genre'}</span>
                 <button
                   type="button"
-                  onClick={() => handleGenreChange(null)}
+                  onClick={() => handleGenresChange(genreIds.filter((id) => id !== gid))}
                   className="hover:text-[#ECE9E3] p-0.5 cursor-pointer"
                   title="Ta bort genrefilter"
                 >
                   <X className="w-3 h-3" />
                 </button>
               </span>
-            )}
+            ))}
 
             {providerIds.length > 0 && (
               <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#E9A23B]/15 border border-[#E9A23B]/30 text-xs font-bold text-[#E9A23B]">
@@ -742,8 +756,8 @@ function SearchPageContent() {
           <AdvancedFilterBar
             mediaType={mediaType}
             onMediaTypeChange={handleMediaTypeChange}
-            genreId={genreId}
-            onGenreChange={handleGenreChange}
+            genreIds={genreIds}
+            onGenresChange={handleGenresChange}
             providerIds={providerIds}
             onProviderChange={handleProviderChange}
             minRating={minRating}

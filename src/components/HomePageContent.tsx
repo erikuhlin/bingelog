@@ -57,7 +57,7 @@ export default function HomePageContent({
   });
   const { watchedKeys, watchedCount } = useWatchedMediaIds();
   const [homeMode, setHomeMode] = useState<'all' | 'movie' | 'tv' | 'theatrical' | 'rent_buy'>('all');
-  const [genreId, setGenreId] = useState<number | null>(null);
+  const [genreIds, setGenreIds] = useState<number[]>([]);
   const [minRating, setMinRating] = useState<number | null>(null);
   const [year, setYear] = useState<string | null>(null);
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(null);
@@ -188,7 +188,7 @@ export default function HomePageContent({
   const isRentBuyMode = homeMode === 'rent_buy';
 
   const activeFilterCount =
-    (genreId ? 1 : 0) +
+    genreIds.length +
     (minRating ? 1 : 0) +
     (year ? 1 : 0) +
     (originalLanguage ? 1 : 0) +
@@ -205,7 +205,7 @@ export default function HomePageContent({
   const handleResetAllFilters = () => {
     setSelectedProviderIds([]);
     setHomeMode('all');
-    setGenreId(null);
+    setGenreIds([]);
     setMinRating(null);
     setYear(null);
     setOriginalLanguage(null);
@@ -269,8 +269,8 @@ export default function HomePageContent({
           else if (type === 'movie') setHomeMode('movie');
           else if (type === 'tv') setHomeMode('tv');
         }}
-        genreId={genreId}
-        onGenreChange={setGenreId}
+        genreIds={genreIds}
+        onGenresChange={setGenreIds}
         minRating={minRating}
         onMinRatingChange={setMinRating}
         year={year}
@@ -280,7 +280,7 @@ export default function HomePageContent({
         sortBy={sortBy}
         onSortChange={setSortBy}
         onResetAdvanced={() => {
-          setGenreId(null);
+          setGenreIds([]);
           setMinRating(null);
           setYear(null);
           setOriginalLanguage(null);
@@ -479,8 +479,8 @@ export default function HomePageContent({
             else if (m === 'rent_buy') setHomeMode('rent_buy');
             else if (m === 'all' || m === 'flatrate') setHomeMode('all');
           }}
-          externalGenreId={genreId}
-          onExternalGenreChange={setGenreId}
+          externalGenreIds={genreIds}
+          onExternalGenresChange={setGenreIds}
           externalMinRating={minRating}
           onExternalMinRatingChange={setMinRating}
           externalYear={year}

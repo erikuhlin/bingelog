@@ -14,7 +14,18 @@ export async function GET(request: Request) {
   const providerIds = rawProviderIds
     ? rawProviderIds.split(',').map(Number).filter((n) => !isNaN(n) && n > 0)
     : undefined;
-  const genreId = searchParams.get('genreId') ? parseInt(searchParams.get('genreId')!, 10) : undefined;
+  const rawGenreIds = searchParams.get('genreIds') || searchParams.get('genreId');
+  const parsedGenreIds = rawGenreIds
+    ? Array.from(
+        new Set(
+          rawGenreIds
+            .split(',')
+            .map((val) => parseInt(val.trim(), 10))
+            .filter((n) => !Number.isNaN(n) && n > 0)
+        )
+      )
+    : [];
+  const genreIds = parsedGenreIds.length > 0 ? parsedGenreIds : undefined;
   const minRating = searchParams.get('minRating') ? parseFloat(searchParams.get('minRating')!) : undefined;
   const parsedYear = parseYearFilter(searchParams.get('year'));
   const rawYearFrom = searchParams.get('yearFrom');
@@ -37,7 +48,7 @@ export async function GET(request: Request) {
   const filters: DiscoverFilters = {
     mediaType,
     providerIds: providerIds && providerIds.length > 0 ? providerIds : undefined,
-    genreId,
+    genreIds,
     minRating,
     year: parsedYear?.exactYear,
     yearFrom: parsedYear?.yearFrom ?? (explicitYearFrom && !Number.isNaN(explicitYearFrom) ? explicitYearFrom : undefined),

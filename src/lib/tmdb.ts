@@ -1,6 +1,7 @@
 import {
   MediaItem,
   MediaDetail,
+  MediaCollection,
   Season,
   MediaType,
   PersonSearchResult,
@@ -640,6 +641,60 @@ export function matchesGenre(itemGenreIds: number[] | undefined, targetGenreId: 
   return related.some((g) => itemGenreIds.includes(g));
 }
 
+export function matchesAllGenres(itemGenreIds: number[] | undefined, targetGenreIds: number[]): boolean {
+  if (targetGenreIds.length === 0) return true;
+  return targetGenreIds.every((id) => matchesGenre(itemGenreIds, id));
+}
+
+const MOVIE_MULTI_GENRE_MAP: Record<number, number> = {
+  10759: 28,
+  10765: 878,
+  10768: 10752,
+  10762: 10751,
+};
+
+const TV_MULTI_GENRE_MAP: Record<number, number> = {
+  28: 10759,
+  12: 10759,
+  878: 10765,
+  14: 10765,
+  10752: 10768,
+};
+
+function resolveDiscoverGenreParams(genreIds: number[]): {
+  movieGenresParam?: string;
+  tvGenresParam?: string;
+} {
+  if (genreIds.length === 0) return {};
+
+  if (genreIds.length === 1) {
+    const genreId = genreIds[0];
+    if (genreId === 28 || genreId === 12) {
+      return { movieGenresParam: String(genreId), tvGenresParam: '10759' };
+    }
+    if (genreId === 10759) {
+      return { movieGenresParam: '28|12', tvGenresParam: '10759' };
+    }
+    if (genreId === 878 || genreId === 14) {
+      return { movieGenresParam: String(genreId), tvGenresParam: '10765' };
+    }
+    if (genreId === 10765) {
+      return { movieGenresParam: '878|14', tvGenresParam: '10765' };
+    }
+    if (genreId === 10752 || genreId === 10768) {
+      return { movieGenresParam: '10752', tvGenresParam: '10768' };
+    }
+    return { movieGenresParam: String(genreId), tvGenresParam: String(genreId) };
+  }
+
+  const movieIds = Array.from(new Set(genreIds.map((id) => MOVIE_MULTI_GENRE_MAP[id] ?? id)));
+  const tvIds = Array.from(new Set(genreIds.map((id) => TV_MULTI_GENRE_MAP[id] ?? id)));
+  return {
+    movieGenresParam: movieIds.join(','),
+    tvGenresParam: tvIds.join(','),
+  };
+}
+
 export function getMediaGenreNames(item: MediaItem, max = 2): string[] {
   if (item.genres && item.genres.length > 0) {
     return item.genres.slice(0, max).map((g) => g.name);
@@ -658,6 +713,7 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     mediaType = 'all',
     providerIds,
     genreId,
+    genreIds,
     minRating,
     year,
     yearFrom,
@@ -721,29 +777,10 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     baseParams.with_watch_monetization_types = 'flatrate|free|ads';
   }
 
-  // Cross-map genre for Movie vs TV queries
-  let movieGenresParam = genreId ? String(genreId) : undefined;
-  let tvGenresParam = genreId ? String(genreId) : undefined;
-
-  if (genreId === 28 || genreId === 12) {
-    movieGenresParam = String(genreId);
-    tvGenresParam = '10759';
-  } else if (genreId === 10759) {
-    movieGenresParam = '28|12';
-    tvGenresParam = '10759';
-  } else if (genreId === 878 || genreId === 14) {
-    movieGenresParam = String(genreId);
-    tvGenresParam = '10765';
-  } else if (genreId === 10765) {
-    movieGenresParam = '878|14';
-    tvGenresParam = '10765';
-  } else if (genreId === 10752) {
-    movieGenresParam = '10752';
-    tvGenresParam = '10768';
-  } else if (genreId === 10768) {
-    movieGenresParam = '10752';
-    tvGenresParam = '10768';
-  }
+  // Cross-map genre(s) for Movie vs TV queries
+  const effectiveGenreIds =
+    genreIds && genreIds.length > 0 ? genreIds : genreId ? [genreId] : [];
+  const { movieGenresParam, tvGenresParam } = resolveDiscoverGenreParams(effectiveGenreIds);
 
   const getTvSortBy = (sort: string) => {
     if (sort.startsWith('primary_release_date.')) {
@@ -1032,6 +1069,66 @@ export async function searchMultiLive(query: string): Promise<LiveSearchResults>
   }
 
   return { titles, actors };
+}
+
+interface RawPersonKnownFor {
+  id?: number;
+  title?: string;
+  name?: string;
+  media_type?: string;
+  poster_path?: string | null;
+}
+
+interface RawPersonResult {
+  id?: number;
+  name?: string;
+  profile_path?: string | null;
+  known_for_department?: string;
+  known_for?: RawPersonKnownFor[];
+}
+
+export async function searchPersonsLive(query: string, limit = 8): Promise<PersonSearchResult[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  const data = await tmdbFetch<{ results?: RawPersonResult[] }>('/search/person', {
+    query: trimmed,
+    page: 1,
+  });
+
+  if (!Array.isArray(data?.results)) {
+    return [];
+  }
+
+  return data.results
+    .filter((item): item is RawPersonResult & { id: number; name: string } =>
+      Boolean(item && typeof item.id === 'number' && typeof item.name === 'string')
+    )
+    .slice(0, limit)
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      profile_path: item.profile_path ?? null,
+      known_for_department: item.known_for_department,
+      known_for: Array.isArray(item.known_for)
+        ? item.known_for
+            .filter(
+              (k): k is RawPersonKnownFor & { id: number; media_type: MediaType } =>
+                Boolean(
+                  k &&
+                    typeof k.id === 'number' &&
+                    (k.media_type === 'movie' || k.media_type === 'tv')
+                )
+            )
+            .map((k) => ({
+              id: k.id,
+              title: k.title || k.name,
+              name: k.name || k.title,
+              media_type: k.media_type,
+              poster_path: k.poster_path ?? null,
+            }))
+        : [],
+    }));
 }
 
 export async function getPersonDetails(personId: number): Promise<PersonDetails | null> {
@@ -1519,6 +1616,51 @@ export async function getMediaDetails(mediaType: MediaType, id: number): Promise
       releaseService = 'Biopremiär';
     }
 
+    let collection: MediaCollection | undefined = undefined;
+    if (mediaType === 'movie' && typeof data.belongs_to_collection?.id === 'number') {
+      try {
+        interface RawCollectionPart {
+          id?: number;
+          release_date?: string;
+          [key: string]: unknown;
+        }
+        interface RawCollectionResponse {
+          id?: number;
+          name?: string;
+          overview?: string;
+          poster_path?: string | null;
+          backdrop_path?: string | null;
+          parts?: RawCollectionPart[];
+        }
+        const colData = await tmdbFetch<RawCollectionResponse>(
+          `/collection/${data.belongs_to_collection.id}`
+        );
+        if (colData && typeof colData.id === 'number' && typeof colData.name === 'string' && Array.isArray(colData.parts)) {
+          const validParts = colData.parts.filter(
+            (p): p is RawCollectionPart & { id: number } => Boolean(p && typeof p.id === 'number')
+          );
+          if (validParts.length >= 2) {
+            const sortedParts = [...validParts]
+              .sort((a, b) =>
+                (a.release_date || '9999-12-31').localeCompare(b.release_date || '9999-12-31')
+              )
+              .map((p) => normalizeMediaItem({ ...p, media_type: 'movie' }));
+            const enrichedParts = await enrichItemsWithProviders(sortedParts, false, 12);
+            collection = {
+              id: colData.id,
+              name: colData.name,
+              overview: colData.overview?.trim() || undefined,
+              poster_path: colData.poster_path ?? null,
+              backdrop_path: colData.backdrop_path ?? null,
+              parts: enrichedParts,
+            };
+          }
+        }
+      } catch {
+        // ignore collection fetch failure
+      }
+    }
+
     return {
       id: data.id,
       title: data.title || data.name,
@@ -1544,6 +1686,7 @@ export async function getMediaDetails(mediaType: MediaType, id: number): Promise
       number_of_seasons: data.number_of_seasons,
       number_of_episodes: data.number_of_episodes,
       seasons: data.seasons?.filter((s: any) => s.season_number > 0),
+      collection,
       created_by: createdBy.length > 0 ? createdBy : undefined,
       directors: directors.length > 0 ? directors : undefined,
       writers: writers.length > 0 ? writers : undefined,
@@ -1714,6 +1857,7 @@ export function normalizeMediaItem(item: any): MediaItem {
     first_air_date: item.first_air_date,
     vote_average: Math.round((item.vote_average || 0) * 10) / 10,
     vote_count: item.vote_count || 0,
+    popularity: typeof item.popularity === 'number' ? item.popularity : 0,
     genre_ids: genreIds,
     genres: Array.isArray(item.genres) ? item.genres : undefined,
     origin_country: item.origin_country || [],

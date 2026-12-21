@@ -16,6 +16,7 @@ import UnifiedFilterPanel, { FilterModeTab } from './UnifiedFilterPanel';
 import StreamingNewsRow from './StreamingNewsRow';
 import HorizontalMediaRow from './HorizontalMediaRow';
 import ExploreFeed from './ExploreFeed';
+import ForYouSection from './ForYouSection';
 import { getCachedPageSections, setCachedPageSections } from '@/lib/scrollRestoration';
 
 interface MoviesPageContentProps {
@@ -50,7 +51,7 @@ export default function MoviesPageContent({
   });
   const { watchedKeys, watchedCount } = useWatchedMediaIds();
   const [catalogMonetization, setCatalogMonetization] = useState<MovieMonetizationFilter>('all');
-  const [genreId, setGenreId] = useState<number | null>(null);
+  const [genreIds, setGenreIds] = useState<number[]>([]);
   const [minRating, setMinRating] = useState<number | null>(null);
   const [year, setYear] = useState<string | null>(null);
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(null);
@@ -158,7 +159,7 @@ export default function MoviesPageContent({
   );
 
   const activeFilterCount =
-    (genreId ? 1 : 0) +
+    genreIds.length +
     (minRating ? 1 : 0) +
     (year ? 1 : 0) +
     (originalLanguage ? 1 : 0) +
@@ -178,7 +179,7 @@ export default function MoviesPageContent({
   const handleResetAllFilters = () => {
     setSelectedProviderIds([]);
     setCatalogMonetization('all');
-    setGenreId(null);
+    setGenreIds([]);
     setMinRating(null);
     setYear(null);
     setOriginalLanguage(null);
@@ -244,8 +245,8 @@ export default function MoviesPageContent({
         streamingSectionLabel={isRentBuyMode ? 'Tjänster med hyr & köp' : 'Streamingtjänster'}
         loadingSections={loadingSections}
         mediaType="movie"
-        genreId={genreId}
-        onGenreChange={setGenreId}
+        genreIds={genreIds}
+        onGenresChange={setGenreIds}
         minRating={minRating}
         onMinRatingChange={setMinRating}
         year={year}
@@ -255,7 +256,7 @@ export default function MoviesPageContent({
         sortBy={sortBy}
         onSortChange={setSortBy}
         onResetAdvanced={() => {
-          setGenreId(null);
+          setGenreIds([]);
           setMinRating(null);
           setYear(null);
           setOriginalLanguage(null);
@@ -319,6 +320,14 @@ export default function MoviesPageContent({
                 initialItems={initialNewReleases}
                 selectedProviderIds={selectedProviderIds}
                 defaultMediaType="movie"
+                hideWatched={hideWatched}
+                watchedKeys={watchedKeys}
+              />
+
+              {/* 2b. "Filmer för dig" */}
+              <ForYouSection
+                selectedProviderIds={selectedProviderIds}
+                mediaType="movie"
                 hideWatched={hideWatched}
                 watchedKeys={watchedKeys}
               />
@@ -443,8 +452,8 @@ export default function MoviesPageContent({
           onExternalProviderChange={handleSelectProviders}
           externalMonetizationType={catalogMonetization}
           onExternalMonetizationChange={setCatalogMonetization}
-          externalGenreId={genreId}
-          onExternalGenreChange={setGenreId}
+          externalGenreIds={genreIds}
+          onExternalGenresChange={setGenreIds}
           externalMinRating={minRating}
           onExternalMinRatingChange={setMinRating}
           externalYear={year}

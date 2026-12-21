@@ -38,8 +38,8 @@ interface ExploreFeedProps {
   hideProviderTabs?: boolean;
   externalMediaType?: 'all' | MediaType;
   onExternalMediaTypeChange?: (type: 'all' | MediaType) => void;
-  externalGenreId?: number | null;
-  onExternalGenreChange?: (id: number | null) => void;
+  externalGenreIds?: number[];
+  onExternalGenresChange?: (ids: number[]) => void;
   externalMinRating?: number | null;
   onExternalMinRatingChange?: (rating: number | null) => void;
   externalYear?: string | null;
@@ -64,8 +64,8 @@ export default function ExploreFeed({
   hideProviderTabs = false,
   externalMediaType,
   onExternalMediaTypeChange,
-  externalGenreId,
-  onExternalGenreChange,
+  externalGenreIds,
+  onExternalGenresChange,
   externalMinRating,
   onExternalMinRatingChange,
   externalYear,
@@ -112,7 +112,7 @@ export default function ExploreFeed({
   };
 
   const [internalMediaType, setInternalMediaType] = useState<'all' | MediaType>(defaultMediaType);
-  const [internalGenreId, setInternalGenreId] = useState<number | null>(null);
+  const [internalGenreIds, setInternalGenreIds] = useState<number[]>([]);
   const [internalMinRating, setInternalMinRating] = useState<number | null>(null);
   const [internalYear, setInternalYear] = useState<string | null>(null);
   const [internalOriginalLanguage, setInternalOriginalLanguage] = useState<string | null>(null);
@@ -124,10 +124,10 @@ export default function ExploreFeed({
     else setInternalMediaType(type);
   };
 
-  const genreId = externalGenreId !== undefined ? externalGenreId : internalGenreId;
-  const setGenreId = (id: number | null) => {
-    if (onExternalGenreChange) onExternalGenreChange(id);
-    else setInternalGenreId(id);
+  const genreIds = externalGenreIds !== undefined ? externalGenreIds : internalGenreIds;
+  const setGenreIds = (ids: number[]) => {
+    if (onExternalGenresChange) onExternalGenresChange(ids);
+    else setInternalGenreIds(ids);
   };
 
   const minRating = externalMinRating !== undefined ? externalMinRating : internalMinRating;
@@ -187,7 +187,13 @@ export default function ExploreFeed({
             setMonetizationType(saved.monetizationType);
           }
           if (saved.mediaType !== undefined) setMediaType(saved.mediaType);
-          if (saved.genreId !== undefined) setGenreId(saved.genreId);
+          if (Array.isArray(saved.genreIds)) {
+            setGenreIds(
+              saved.genreIds.filter((n: unknown): n is number => typeof n === 'number' && n > 0)
+            );
+          } else if (typeof saved.genreId === 'number' && saved.genreId > 0) {
+            setGenreIds([saved.genreId]);
+          }
           if (saved.minRating !== undefined) setMinRating(saved.minRating);
           if (saved.year !== undefined) setYear(saved.year != null ? String(saved.year) : null);
           if (saved.originalLanguage !== undefined) setOriginalLanguage(saved.originalLanguage);
@@ -204,7 +210,7 @@ export default function ExploreFeed({
     selectedProviderIds.length > 0 ||
     monetizationType !== 'all' ||
     mediaType !== defaultMediaType ||
-    genreId !== null ||
+    genreIds.length > 0 ||
     minRating !== null ||
     year !== null ||
     originalLanguage !== null ||
@@ -221,7 +227,7 @@ export default function ExploreFeed({
         selectedProviderIds,
         monetizationType,
         mediaType,
-        genreId,
+        genreIds,
         minRating,
         year,
         originalLanguage,
@@ -239,7 +245,7 @@ export default function ExploreFeed({
     selectedProviderIds,
     monetizationType,
     mediaType,
-    genreId,
+    genreIds,
     minRating,
     year,
     originalLanguage,
@@ -252,7 +258,7 @@ export default function ExploreFeed({
     (selectedProviderIds.length > 0 ? 1 : 0) +
     (monetizationType !== 'all' ? 1 : 0) +
     (mediaType !== defaultMediaType ? 1 : 0) +
-    (genreId ? 1 : 0) +
+    genreIds.length +
     (minRating ? 1 : 0) +
     (year ? 1 : 0) +
     (originalLanguage ? 1 : 0) +
@@ -265,7 +271,7 @@ export default function ExploreFeed({
     setSelectedProviderIds([]);
     setMonetizationType('all');
     setMediaType(defaultMediaType);
-    setGenreId(null);
+    setGenreIds([]);
     setMinRating(null);
     setYear(null);
     setOriginalLanguage(null);
@@ -298,7 +304,7 @@ export default function ExploreFeed({
         if (mediaType !== 'all') params.set('mediaType', mediaType);
         if (selectedProviderIds.length > 0) params.set('providerIds', selectedProviderIds.join(','));
         if (monetizationType !== 'all') params.set('monetizationType', monetizationType);
-        if (genreId) params.set('genreId', String(genreId));
+        if (genreIds.length > 0) params.set('genreIds', genreIds.join(','));
         if (minRating) params.set('minRating', String(minRating));
         if (year) params.set('year', String(year));
         if (originalLanguage) params.set('originalLanguage', originalLanguage);
@@ -332,7 +338,7 @@ export default function ExploreFeed({
     selectedProviderIds,
     monetizationType,
     mediaType,
-    genreId,
+    genreIds,
     minRating,
     year,
     originalLanguage,
@@ -352,7 +358,7 @@ export default function ExploreFeed({
       if (mediaType !== 'all') params.set('mediaType', mediaType);
       if (selectedProviderIds.length > 0) params.set('providerIds', selectedProviderIds.join(','));
       if (monetizationType !== 'all') params.set('monetizationType', monetizationType);
-      if (genreId) params.set('genreId', String(genreId));
+      if (genreIds.length > 0) params.set('genreIds', genreIds.join(','));
       if (minRating) params.set('minRating', String(minRating));
       if (year) params.set('year', String(year));
       if (originalLanguage) params.set('originalLanguage', originalLanguage);
@@ -416,13 +422,16 @@ export default function ExploreFeed({
         : '';
 
     const hasAdvancedFilter = Boolean(
-      genreId || minRating || year || originalLanguage || sortBy !== 'popularity.desc'
+      genreIds.length > 0 || minRating || year || originalLanguage || sortBy !== 'popularity.desc'
     );
 
     if (hasAdvancedFilter) {
-      const genreName = genreId ? MOCK_GENRES.find((g) => g.id === genreId)?.name : null;
-      const baseLabel = genreName
-        ? `${genreName}${mediaType === 'movie' ? ' – filmer' : mediaType === 'tv' ? ' – serier' : ''}`
+      const genreNames = genreIds
+        .map((id) => MOCK_GENRES.find((g) => g.id === id)?.name)
+        .filter((name): name is string => Boolean(name));
+      const genreLabel = genreNames.join(' + ');
+      const baseLabel = genreLabel
+        ? `${genreLabel}${mediaType === 'movie' ? ' – filmer' : mediaType === 'tv' ? ' – serier' : ''}`
         : `Filtrerade ${typeLabel}`;
 
       if (monetizationType === 'theatrical') {
@@ -457,7 +466,7 @@ export default function ExploreFeed({
     if (isFiltered) {
       if (
         mediaType !== defaultMediaType &&
-        genreId === null &&
+        genreIds.length === 0 &&
         minRating === null &&
         year === null &&
         originalLanguage === null &&
@@ -681,8 +690,8 @@ export default function ExploreFeed({
           <AdvancedFilterBar
             mediaType={mediaType}
             onMediaTypeChange={setMediaType}
-            genreId={genreId}
-            onGenreChange={setGenreId}
+            genreIds={genreIds}
+            onGenresChange={setGenreIds}
             minRating={minRating}
             onMinRatingChange={setMinRating}
             year={year}
@@ -700,7 +709,7 @@ export default function ExploreFeed({
                 const params = new URLSearchParams();
                 params.set('person', persons.map((p) => p.id).join(','));
                 if (mediaType !== 'all') params.set('type', mediaType);
-                if (genreId) params.set('genre', String(genreId));
+                if (genreIds.length > 0) params.set('genre', genreIds.join(','));
                 if (minRating) params.set('minRating', String(minRating));
                 if (year) params.set('year', String(year));
                 if (originalLanguage) params.set('lang', originalLanguage);

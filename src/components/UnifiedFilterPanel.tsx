@@ -16,6 +16,7 @@ import { MediaType } from '@/lib/types';
 import { SWEDISH_STREAMING_PROVIDERS } from '@/lib/tmdb';
 import { MOCK_GENRES } from '@/lib/mock-data';
 import { getYearFilterLabel, getLanguageFilterLabel } from '@/lib/filterUtils';
+import { normalizeSwedishProviderId } from '@/lib/streamingServices';
 import { useUserProviders } from '@/context/UserProvidersContext';
 import ProviderFilterTabs, { ProviderLogo } from './ProviderFilterTabs';
 import AdvancedFilterBar from './AdvancedFilterBar';
@@ -42,8 +43,8 @@ interface UnifiedFilterPanelProps {
   loadingSections?: boolean;
   mediaType: 'all' | MediaType;
   onMediaTypeChange?: (type: 'all' | MediaType) => void;
-  genreId: number | null;
-  onGenreChange: (id: number | null) => void;
+  genreIds: number[];
+  onGenresChange: (ids: number[]) => void;
   minRating: number | null;
   onMinRatingChange: (rating: number | null) => void;
   year: string | null;
@@ -86,8 +87,8 @@ export default function UnifiedFilterPanel({
   loadingSections = false,
   mediaType,
   onMediaTypeChange,
-  genreId,
-  onGenreChange,
+  genreIds,
+  onGenresChange,
   minRating,
   onMinRatingChange,
   year,
@@ -120,10 +121,11 @@ export default function UnifiedFilterPanel({
 
   const isMyServicesSelected = useMemo(() => {
     if (!isLoaded || activeProviderIds.length === 0) return false;
-    const activeSet = new Set(activeProviderIds);
+    const activeSet = new Set(activeProviderIds.map((id) => normalizeSwedishProviderId(id)));
+    const selectedSet = new Set(selectedProviderIds.map((id) => normalizeSwedishProviderId(id)));
     return (
-      selectedProviderIds.length === activeSet.size &&
-      selectedProviderIds.every((id) => activeSet.has(id))
+      selectedSet.size === activeSet.size &&
+      Array.from(activeSet).every((id) => selectedSet.has(id))
     );
   }, [isLoaded, activeProviderIds, selectedProviderIds]);
 
@@ -134,8 +136,8 @@ export default function UnifiedFilterPanel({
 
   const advancedSummaryTags = useMemo(() => {
     const tags: string[] = [];
-    if (genreId) {
-      const genreName = MOCK_GENRES.find((g) => g.id === genreId)?.name;
+    for (const gid of genreIds) {
+      const genreName = MOCK_GENRES.find((g) => g.id === gid)?.name;
       if (genreName) tags.push(genreName);
     }
     const yearLabel = getYearFilterLabel(year);
@@ -147,12 +149,16 @@ export default function UnifiedFilterPanel({
       tags.push(SORT_LABELS[sortBy]);
     }
     return tags;
-  }, [genreId, year, originalLanguage, minRating, sortBy]);
+  }, [genreIds, year, originalLanguage, minRating, sortBy]);
 
   if (!isExpanded) {
+    const showQuickMyServices = !isTheatricalMode && isLoaded && activeProviderIds.length > 0;
+
     return (
       <div
-        className={`rounded-2xl bg-[#171C25]/90 border border-[#2B3443] hover:border-[#E9A23B]/40 shadow-md backdrop-blur-sm transition-colors flex items-center gap-1 ${className}`}
+        className={`rounded-2xl bg-[#171C25]/90 border border-[#2B3443] hover:border-[#E9A23B]/40 shadow-md backdrop-blur-sm transition-colors flex items-center gap-1 ${
+          showQuickMyServices || hasAnyFilterActive ? 'pr-1.5 sm:pr-2' : ''
+        } ${className}`}
       >
         <button
           type="button"
@@ -178,7 +184,7 @@ export default function UnifiedFilterPanel({
                 </span>
               )}
 
-              {selectedProviders.length > 0 &&
+              {selectedProviders.length > 0 && !(showQuickMyServices && isMyServicesSelected) &&
                 (isMyServicesSelected ? (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#6FA98A]/15 text-[#6FA98A] border border-[#6FA98A]/35 whitespace-nowrap flex-shrink-0">
                     <Check className="w-3 h-3 stroke-[2.5]" />
@@ -247,6 +253,34 @@ export default function UnifiedFilterPanel({
           </span>
         </button>
 
+        {showQuickMyServices && (
+          <>
+            <span className="w-px h-4 bg-[#2B3443]/80 flex-shrink-0" />
+            <button
+              type="button"
+              onClick={() =>
+                onSelectProviders(isMyServicesSelected ? [] : activeProviderIds)
+              }
+              aria-pressed={isMyServicesSelected}
+              title={
+                isMyServicesSelected
+                  ? 'Visa alla streamingtjänster'
+                  : 'Filtrera på dina valda streamingtjänster'
+              }
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all flex-shrink-0 cursor-pointer active:scale-95 whitespace-nowrap ${
+                isMyServicesSelected
+                  ? 'bg-[#6FA98A] text-[#0F1218] border-[#6FA98A] shadow-sm shadow-[#6FA98A]/20'
+                  : 'bg-[#6FA98A]/10 text-[#6FA98A] border-[#6FA98A]/35 hover:bg-[#6FA98A]/20'
+              }`}
+            >
+              <Check className="w-3 h-3 stroke-[2.5]" />
+              <span className="hidden xs:inline">Mina tjänster</span>
+              <span className="xs:hidden">Mina</span>
+              <span>({activeProviderIds.length})</span>
+            </button>
+          </>
+        )}
+
         {hasAnyFilterActive && (
           <>
             <span className="w-px h-4 bg-[#2B3443]/80 flex-shrink-0" />
@@ -255,7 +289,7 @@ export default function UnifiedFilterPanel({
               onClick={onResetAll}
               title="Återställ alla filter"
               aria-label="Återställ alla filter"
-              className="mr-1.5 sm:mr-2 p-1.5 rounded-xl text-[#8D97A8] hover:text-[#E9A23B] hover:bg-[#1E2531] transition-colors flex-shrink-0 cursor-pointer"
+              className="p-1.5 rounded-xl text-[#8D97A8] hover:text-[#E9A23B] hover:bg-[#1E2531] transition-colors flex-shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -475,8 +509,8 @@ export default function UnifiedFilterPanel({
             <AdvancedFilterBar
               mediaType={mediaType}
               onMediaTypeChange={onMediaTypeChange || (() => {})}
-              genreId={genreId}
-              onGenreChange={onGenreChange}
+              genreIds={genreIds}
+              onGenresChange={onGenresChange}
               minRating={minRating}
               onMinRatingChange={onMinRatingChange}
               year={year}

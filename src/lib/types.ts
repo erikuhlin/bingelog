@@ -82,6 +82,7 @@ export interface DiscoverFilters {
   mediaType?: 'all' | 'movie' | 'tv';
   providerIds?: number[];
   genreId?: number;
+  genreIds?: number[];
   minRating?: number;
   year?: number;
   yearFrom?: number;
@@ -132,6 +133,15 @@ export interface Video {
   type: string;
 }
 
+export interface MediaCollection {
+  id: number;
+  name: string;
+  overview?: string;
+  poster_path: string | null;
+  backdrop_path: string | null;
+  parts: MediaItem[];
+}
+
 export interface MediaDetail extends MediaItem {
   tagline?: string;
   status?: string;
@@ -139,6 +149,7 @@ export interface MediaDetail extends MediaItem {
   number_of_seasons?: number; // TV
   number_of_episodes?: number; // TV
   seasons?: Season[];
+  collection?: MediaCollection;
   created_by?: {
     id: number;
     name: string;

@@ -11,6 +11,7 @@ import StreamingNewsRow from './StreamingNewsRow';
 import UpcomingShowsSection from './UpcomingShowsSection';
 import HorizontalMediaRow from './HorizontalMediaRow';
 import ExploreFeed from './ExploreFeed';
+import ForYouSection from './ForYouSection';
 import { getCachedPageSections, setCachedPageSections } from '@/lib/scrollRestoration';
 
 interface ShowsPageContentProps {
@@ -42,7 +43,7 @@ export default function ShowsPageContent({
     return [];
   });
   const { watchedKeys, watchedCount } = useWatchedMediaIds();
-  const [genreId, setGenreId] = useState<number | null>(null);
+  const [genreIds, setGenreIds] = useState<number[]>([]);
   const [minRating, setMinRating] = useState<number | null>(null);
   const [year, setYear] = useState<string | null>(null);
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(null);
@@ -150,7 +151,7 @@ export default function ShowsPageContent({
   );
 
   const activeFilterCount =
-    (genreId ? 1 : 0) +
+    genreIds.length +
     (minRating ? 1 : 0) +
     (year ? 1 : 0) +
     (originalLanguage ? 1 : 0) +
@@ -166,7 +167,7 @@ export default function ShowsPageContent({
 
   const handleResetAllFilters = () => {
     setSelectedProviderIds([]);
-    setGenreId(null);
+    setGenreIds([]);
     setMinRating(null);
     setYear(null);
     setOriginalLanguage(null);
@@ -200,8 +201,8 @@ export default function ShowsPageContent({
         streamingSectionLabel="Streamingtjänster"
         loadingSections={loadingSections}
         mediaType="tv"
-        genreId={genreId}
-        onGenreChange={setGenreId}
+        genreIds={genreIds}
+        onGenresChange={setGenreIds}
         minRating={minRating}
         onMinRatingChange={setMinRating}
         year={year}
@@ -211,7 +212,7 @@ export default function ShowsPageContent({
         sortBy={sortBy}
         onSortChange={setSortBy}
         onResetAdvanced={() => {
-          setGenreId(null);
+          setGenreIds([]);
           setMinRating(null);
           setYear(null);
           setOriginalLanguage(null);
@@ -234,6 +235,14 @@ export default function ShowsPageContent({
             initialItems={initialNewReleases}
             selectedProviderIds={selectedProviderIds}
             defaultMediaType="tv"
+            hideWatched={hideWatched}
+            watchedKeys={watchedKeys}
+          />
+
+          {/* 2b. "Serier för dig" */}
+          <ForYouSection
+            selectedProviderIds={selectedProviderIds}
+            mediaType="tv"
             hideWatched={hideWatched}
             watchedKeys={watchedKeys}
           />
@@ -294,8 +303,8 @@ export default function ShowsPageContent({
           title={isFilteredByProvider ? `Serier på ${providerLabel}` : 'Utforska serier'}
           externalProviderIds={selectedProviderIds}
           onExternalProviderChange={handleSelectProviders}
-          externalGenreId={genreId}
-          onExternalGenreChange={setGenreId}
+          externalGenreIds={genreIds}
+          onExternalGenresChange={setGenreIds}
           externalMinRating={minRating}
           onExternalMinRatingChange={setMinRating}
           externalYear={year}
