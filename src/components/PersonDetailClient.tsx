@@ -160,14 +160,14 @@ export default function PersonDetailClient({ person, credits }: PersonDetailClie
   const displayedBio = isLongBio && !isBioExpanded ? `${bio.slice(0, 320)}...` : bio;
 
   return (
-    <div className="min-h-screen bg-[#0F1218] text-[#ECE9E3] pb-20">
+    <div className="-mt-2 sm:-mt-4 min-h-screen bg-[#0F1218] text-[#ECE9E3] pb-20">
       {/* Top Bar with Back Button */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <DetailBackButton />
       </div>
 
       {/* Person Hero Header */}
-      <header className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
+      <header className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4">
         <div className="p-6 sm:p-8 rounded-3xl bg-[#171C25] border border-[#2B3443] shadow-2xl relative overflow-hidden">
           {/* Subtle Ambient Glow */}
           <div className="absolute -top-24 -right-24 w-96 h-96 bg-[#E9A23B]/5 rounded-full blur-3xl pointer-events-none" />

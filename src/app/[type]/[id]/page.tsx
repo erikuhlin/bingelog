@@ -179,27 +179,28 @@ export default async function MediaDetailPage({ params }: PageProps) {
   const isUpcoming = isUpcomingSeries || isUpcomingMovie;
 
   return (
-    <div className="space-y-6 sm:space-y-8 md:space-y-10 pb-16 md:pb-8">
-      {/* Back button */}
-      <div>
-        <DetailBackButton mediaType={mediaType} />
-      </div>
-
+    <div className="-mt-2 sm:-mt-4 space-y-6 sm:space-y-8 md:space-y-10 pb-16 md:pb-8">
       {/* Hero Backdrop Header */}
       <div className="relative rounded-3xl overflow-hidden border border-[#2B3443] bg-[#171C25] shadow-2xl">
+        {/* Floating Back Button inside Hero */}
+        <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20">
+          <DetailBackButton mediaType={mediaType} variant="overlay" />
+        </div>
+
         {/* Backdrop Image */}
-        <div className="relative h-44 xs:h-52 sm:h-72 md:h-96 lg:h-[420px] w-full overflow-hidden">
+        <div className="relative h-36 xs:h-44 sm:h-60 md:h-72 lg:h-[340px] w-full overflow-hidden">
           <img
             src={getBackdropUrl(media.backdrop_path, 'original')}
             alt={media.title}
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#171C25] via-[#171C25]/85 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#171C25]/95 via-[#171C25]/50 to-transparent" />
+          <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#0F1218]/65 via-[#0F1218]/25 to-transparent pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#171C25] via-[#171C25]/75 via-35% to-transparent pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#171C25]/95 via-[#171C25]/50 to-transparent pointer-events-none" />
         </div>
 
         {/* Content Box Overlapping Backdrop */}
-        <div className="relative -mt-16 xs:-mt-24 sm:-mt-36 md:-mt-56 lg:-mt-64 p-4 sm:p-6 md:p-8 lg:p-10 z-10">
+        <div className="relative -mt-16 xs:-mt-20 sm:-mt-32 md:-mt-44 lg:-mt-52 p-4 sm:p-6 md:p-8 lg:p-10 z-10">
 
           {/* DESKTOP LAYOUT (md: and up): 2-Column Showcase */}
           <div className="hidden md:flex flex-row items-start gap-6 lg:gap-10">
