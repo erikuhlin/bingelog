@@ -10,10 +10,12 @@ import {
   Tv,
   Ticket,
   Check,
+  EyeOff,
 } from 'lucide-react';
 import { MediaType } from '@/lib/types';
 import { SWEDISH_STREAMING_PROVIDERS } from '@/lib/tmdb';
 import { MOCK_GENRES } from '@/lib/mock-data';
+import { getYearFilterLabel, getLanguageFilterLabel } from '@/lib/filterUtils';
 import { useUserProviders } from '@/context/UserProvidersContext';
 import ProviderFilterTabs, { ProviderLogo } from './ProviderFilterTabs';
 import AdvancedFilterBar from './AdvancedFilterBar';
@@ -44,8 +46,8 @@ interface UnifiedFilterPanelProps {
   onGenreChange: (id: number | null) => void;
   minRating: number | null;
   onMinRatingChange: (rating: number | null) => void;
-  year: number | null;
-  onYearChange: (year: number | null) => void;
+  year: string | null;
+  onYearChange: (year: string | null) => void;
   originalLanguage: string | null;
   onOriginalLanguageChange: (lang: string | null) => void;
   sortBy: string;
@@ -56,6 +58,9 @@ interface UnifiedFilterPanelProps {
   onToggleAdvanced: () => void;
   hasAnyFilterActive: boolean;
   onResetAll: () => void;
+  hideWatched?: boolean;
+  onHideWatchedChange?: (hide: boolean) => void;
+  watchedCount?: number;
   className?: string;
 }
 
@@ -97,6 +102,9 @@ export default function UnifiedFilterPanel({
   onToggleAdvanced,
   hasAnyFilterActive,
   onResetAll,
+  hideWatched = false,
+  onHideWatchedChange,
+  watchedCount = 0,
   className = '',
 }: UnifiedFilterPanelProps) {
   const { activeProviderIds, isLoaded } = useUserProviders();
@@ -130,8 +138,10 @@ export default function UnifiedFilterPanel({
       const genreName = MOCK_GENRES.find((g) => g.id === genreId)?.name;
       if (genreName) tags.push(genreName);
     }
-    if (year) tags.push(String(year));
-    if (originalLanguage === 'sv') tags.push('🇸🇪 Svenskt');
+    const yearLabel = getYearFilterLabel(year);
+    if (yearLabel) tags.push(yearLabel);
+    const langLabel = getLanguageFilterLabel(originalLanguage);
+    if (langLabel) tags.push(langLabel);
     if (minRating) tags.push(`★ ${minRating}+`);
     if (sortBy !== 'popularity.desc' && SORT_LABELS[sortBy]) {
       tags.push(SORT_LABELS[sortBy]);
@@ -210,6 +220,14 @@ export default function UnifiedFilterPanel({
               {activeFilterCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-[#E9A23B] text-[#0F1218] whitespace-nowrap flex-shrink-0">
                   +{activeFilterCount}
+                </span>
+              )}
+
+              {hideWatched && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#1E2531] text-[#ECE9E3] border border-[#2B3443] whitespace-nowrap flex-shrink-0">
+                  <EyeOff className="w-3 h-3 text-[#E9A23B]" />
+                  <span className="hidden sm:inline">Döljer sedda</span>
+                  <span className="sm:hidden">Ej sedda</span>
                 </span>
               )}
 
@@ -400,37 +418,58 @@ export default function UnifiedFilterPanel({
           </div>
         )}
 
-        {/* Advanced Filters Accordion */}
+        {/* Advanced Filters Accordion + Hide Watched Toggle */}
         <div className="pt-3 border-t border-[#2B3443]/60">
-          <button
-            type="button"
-            onClick={onToggleAdvanced}
-            aria-expanded={isAdvancedOpen}
-            className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group"
-          >
-            <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#E9A23B] flex-shrink-0" />
-              <span className="text-xs font-bold text-[#ECE9E3] group-hover:text-[#E9A23B] transition-colors whitespace-nowrap">
-                Fler filter &amp; sortering
-              </span>
-              {activeFilterCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-[#E9A23B] text-[#0F1218] text-[10px] font-black flex items-center justify-center flex-shrink-0">
-                  {activeFilterCount}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onToggleAdvanced}
+              aria-expanded={isAdvancedOpen}
+              className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left cursor-pointer group"
+            >
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#E9A23B] flex-shrink-0" />
+                <span className="text-xs font-bold text-[#ECE9E3] group-hover:text-[#E9A23B] transition-colors whitespace-nowrap">
+                  Fler filter &amp; sortering
                 </span>
-              )}
-              {!isAdvancedOpen && advancedSummaryTags.length > 0 && (
-                <span className="text-[11px] text-[#8D97A8] truncate">
-                  {advancedSummaryTags.join(' · ')}
-                </span>
-              )}
-            </div>
+                {activeFilterCount > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-[#E9A23B] text-[#0F1218] text-[10px] font-black flex items-center justify-center flex-shrink-0">
+                    {activeFilterCount}
+                  </span>
+                )}
+                {!isAdvancedOpen && advancedSummaryTags.length > 0 && (
+                  <span className="text-[11px] text-[#8D97A8] truncate">
+                    {advancedSummaryTags.join(' · ')}
+                  </span>
+                )}
+              </div>
 
-            {isAdvancedOpen ? (
-              <ChevronUp className="w-4 h-4 text-[#8D97A8] group-hover:text-[#ECE9E3] flex-shrink-0" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-[#8D97A8] group-hover:text-[#ECE9E3] flex-shrink-0" />
+              {isAdvancedOpen ? (
+                <ChevronUp className="w-4 h-4 text-[#8D97A8] group-hover:text-[#ECE9E3] flex-shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-[#8D97A8] group-hover:text-[#ECE9E3] flex-shrink-0" />
+              )}
+            </button>
+
+            {onHideWatchedChange && (watchedCount > 0 || hideWatched) && (
+              <>
+                <span className="w-px h-4 bg-[#2B3443]/80 flex-shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => onHideWatchedChange(!hideWatched)}
+                  aria-pressed={hideWatched}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap transition-all flex-shrink-0 cursor-pointer active:scale-95 ${
+                    hideWatched
+                      ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] shadow-sm shadow-[#E9A23B]/20'
+                      : 'bg-[#0F1218] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3] hover:border-[#E9A23B]/50'
+                  }`}
+                >
+                  <EyeOff className="w-3 h-3" />
+                  <span>Dölj sedda</span>
+                </button>
+              </>
             )}
-          </button>
+          </div>
 
           {isAdvancedOpen && (
             <AdvancedFilterBar

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Search,
@@ -54,14 +54,31 @@ export default function SearchOverlay({
   const [mediaType, setMediaType] = useState<'all' | MediaType>('all');
   const [genreId, setGenreId] = useState<number | null>(null);
   const [minRating, setMinRating] = useState<number | null>(null);
-  const [year, setYear] = useState<number | null>(null);
+  const [year, setYear] = useState<string | null>(null);
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<string>('popularity.desc');
   const [selectedPersons, setSelectedPersons] = useState<PersonSearchResult[]>([]);
   const [providerIds, setProviderIds] = useState<number[]>([]);
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const navigableItems = useMemo(
+    () => [
+      ...results.titles.map((item) => ({ kind: 'title' as const, item })),
+      ...results.actors.map((actor) => ({ kind: 'actor' as const, actor })),
+    ],
+    [results.titles, results.actors]
+  );
+
+  useEffect(() => {
+    if (highlightedIndex >= 0) {
+      itemRefs.current[highlightedIndex]?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [highlightedIndex]);
 
   const handleClose = useCallback(() => {
     setShowAdvanced(false);
+    setHighlightedIndex(-1);
     onClose();
   }, [onClose]);
 
@@ -210,7 +227,7 @@ export default function SearchOverlay({
     if (mediaType !== 'all') params.set('type', mediaType);
     if (genreId) params.set('genre', String(genreId));
     if (minRating) params.set('minRating', String(minRating));
-    if (year) params.set('year', String(year));
+    if (year) params.set('year', year);
     if (originalLanguage) params.set('lang', originalLanguage);
     if (sortBy !== 'popularity.desc') params.set('sort', sortBy);
     handleClose();
@@ -261,11 +278,37 @@ export default function SearchOverlay({
               ref={inputRef}
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setHighlightedIndex(-1);
+              }}
               onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' && !showAdvanced && navigableItems.length > 0) {
+                  e.preventDefault();
+                  setHighlightedIndex((prev) => (prev + 1) % navigableItems.length);
+                  return;
+                }
+                if (e.key === 'ArrowUp' && !showAdvanced && navigableItems.length > 0) {
+                  e.preventDefault();
+                  setHighlightedIndex((prev) =>
+                    prev <= 0 ? navigableItems.length - 1 : prev - 1
+                  );
+                  return;
+                }
                 if (e.key === 'Enter') {
                   if (showAdvanced) {
                     handleApplyAdvanced();
+                  } else if (
+                    highlightedIndex >= 0 &&
+                    highlightedIndex < navigableItems.length
+                  ) {
+                    e.preventDefault();
+                    const selected = navigableItems[highlightedIndex];
+                    if (selected.kind === 'title') {
+                      handleSelectTitle(selected.item);
+                    } else {
+                      handleSelectActor(selected.actor);
+                    }
                   } else {
                     handleFullSearch();
                   }
@@ -280,6 +323,7 @@ export default function SearchOverlay({
                 type="button"
                 onClick={() => {
                   setQuery('');
+                  setHighlightedIndex(-1);
                   inputRef.current?.focus();
                 }}
                 className="absolute right-3 p-1 text-[#8D97A8] hover:text-[#ECE9E3] transition-colors"
@@ -463,16 +507,29 @@ export default function SearchOverlay({
                   </div>
 
                   <div className="divide-y divide-[#2B3443]/40 rounded-2xl bg-[#0F1218]/60 border border-[#2B3443]/60 overflow-hidden">
-                    {results.titles.map((item) => {
+                    {results.titles.map((item, idx) => {
                       const libraryStatus = userMediaMap[`${item.media_type}-${item.id}`];
                       const year = item.release_date?.slice(0, 4) || item.first_air_date?.slice(0, 4) || '';
+                      const isHighlighted = highlightedIndex === idx;
+                      const showOriginalTitle =
+                        Boolean(item.original_title) &&
+                        item.original_title!.toLowerCase() !== item.title.toLowerCase();
 
                       return (
                         <button
                           key={`${item.media_type}-${item.id}`}
+                          ref={(el) => {
+                            itemRefs.current[idx] = el;
+                          }}
                           type="button"
+                          data-highlighted={isHighlighted || undefined}
+                          onMouseEnter={() => setHighlightedIndex(idx)}
                           onClick={() => handleSelectTitle(item)}
-                          className="w-full p-2.5 sm:p-3 flex items-center gap-3 hover:bg-[#1E2531]/80 transition-colors text-left cursor-pointer group"
+                          className={`w-full p-2.5 sm:p-3 flex items-center gap-3 transition-colors text-left cursor-pointer group ${
+                            isHighlighted
+                              ? 'bg-[#1E2531] ring-1 ring-inset ring-[#E9A23B]/50'
+                              : 'hover:bg-[#1E2531]/80'
+                          }`}
                         >
                           {/* Poster */}
                           <div className="w-10 sm:w-11 aspect-[2/3] rounded-lg overflow-hidden bg-[#0F1218] flex-shrink-0 border border-[#2B3443]">
@@ -487,7 +544,13 @@ export default function SearchOverlay({
                           {/* Info */}
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-xs sm:text-sm text-[#ECE9E3] group-hover:text-[#E9A23B] transition-colors truncate">
+                              <span
+                                className={`font-bold text-xs sm:text-sm transition-colors truncate ${
+                                  isHighlighted
+                                    ? 'text-[#E9A23B]'
+                                    : 'text-[#ECE9E3] group-hover:text-[#E9A23B]'
+                                }`}
+                              >
                                 {item.title}
                               </span>
                               {libraryStatus && (
@@ -497,6 +560,12 @@ export default function SearchOverlay({
                                 </span>
                               )}
                             </div>
+
+                            {showOriginalTitle && (
+                              <span className="text-[11px] text-[#8D97A8] italic truncate block mt-0.5">
+                                {item.original_title}
+                              </span>
+                            )}
 
                             <div className="flex items-center gap-2 mt-1 text-[11px] text-[#8D97A8]">
                               <span className="capitalize px-1.5 py-0.5 rounded bg-[#1E2531] text-[10px] text-[#ECE9E3]">
@@ -512,7 +581,13 @@ export default function SearchOverlay({
                             </div>
                           </div>
 
-                          <ChevronRight className="w-4 h-4 text-[#8D97A8] group-hover:text-[#E9A23B] group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                          <ChevronRight
+                            className={`w-4 h-4 transition-all flex-shrink-0 ${
+                              isHighlighted
+                                ? 'text-[#E9A23B] translate-x-0.5'
+                                : 'text-[#8D97A8] group-hover:text-[#E9A23B] group-hover:translate-x-0.5'
+                            }`}
+                          />
                         </button>
                       );
                     })}
@@ -531,7 +606,9 @@ export default function SearchOverlay({
                   </div>
 
                   <div className="divide-y divide-[#2B3443]/40 rounded-2xl bg-[#0F1218]/60 border border-[#2B3443]/60 overflow-hidden">
-                    {results.actors.map((actor) => {
+                    {results.actors.map((actor, idx) => {
+                      const flatIdx = results.titles.length + idx;
+                      const isHighlighted = highlightedIndex === flatIdx;
                       const knownForList = (actor.known_for || [])
                         .map((k) => k.title || k.name)
                         .filter(Boolean)
@@ -541,9 +618,18 @@ export default function SearchOverlay({
                       return (
                         <button
                           key={actor.id}
+                          ref={(el) => {
+                            itemRefs.current[flatIdx] = el;
+                          }}
                           type="button"
+                          data-highlighted={isHighlighted || undefined}
+                          onMouseEnter={() => setHighlightedIndex(flatIdx)}
                           onClick={() => handleSelectActor(actor)}
-                          className="w-full p-2.5 sm:p-3 flex items-center gap-3 hover:bg-[#1E2531]/80 transition-colors text-left cursor-pointer group"
+                          className={`w-full p-2.5 sm:p-3 flex items-center gap-3 transition-colors text-left cursor-pointer group ${
+                            isHighlighted
+                              ? 'bg-[#1E2531] ring-1 ring-inset ring-[#E9A23B]/50'
+                              : 'hover:bg-[#1E2531]/80'
+                          }`}
                         >
                           {/* Profile Avatar */}
                           <div className="w-10 h-10 rounded-full overflow-hidden bg-[#0F1218] border border-[#2B3443] flex-shrink-0 flex items-center justify-center">
@@ -561,7 +647,13 @@ export default function SearchOverlay({
 
                           {/* Info */}
                           <div className="flex-1 min-w-0">
-                            <span className="font-bold text-xs sm:text-sm text-[#ECE9E3] group-hover:text-[#E9A23B] transition-colors truncate block">
+                            <span
+                              className={`font-bold text-xs sm:text-sm transition-colors truncate block ${
+                                isHighlighted
+                                  ? 'text-[#E9A23B]'
+                                  : 'text-[#ECE9E3] group-hover:text-[#E9A23B]'
+                              }`}
+                            >
                               {actor.name}
                             </span>
                             {knownForList && (
@@ -571,7 +663,13 @@ export default function SearchOverlay({
                             )}
                           </div>
 
-                          <div className="flex items-center gap-1 text-xs text-[#E9A23B] font-semibold flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div
+                            className={`flex items-center gap-1 text-xs text-[#E9A23B] font-semibold flex-shrink-0 transition-opacity ${
+                              isHighlighted
+                                ? 'opacity-100'
+                                : 'opacity-0 group-hover:opacity-100'
+                            }`}
+                          >
                             <span>Se titlar</span>
                             <ChevronRight className="w-3.5 h-3.5" />
                           </div>
@@ -587,24 +685,29 @@ export default function SearchOverlay({
 
         {/* Footer actions: Enter to see all results / Advanced search */}
         {hasQuery && !showAdvanced && (
-          <div className="p-3 sm:p-4 border-t border-[#2B3443] bg-[#171C25] flex flex-col sm:flex-row items-center justify-between gap-2.5">
-            <button
-              type="button"
-              onClick={() => handleFullSearch()}
-              className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-all shadow-md shadow-[#E9A23B]/10 cursor-pointer"
-            >
-              <Search className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Visa alla resultat för &quot;{query}&quot;</span>
-            </button>
+          <div className="p-3 sm:p-4 border-t border-[#2B3443] bg-[#171C25] space-y-2">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleFullSearch()}
+                className="w-full sm:w-auto flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-all shadow-md shadow-[#E9A23B]/10 cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Visa alla resultat för &quot;{query}&quot;</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleOpenAdvanced}
-              className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#1E2531] border border-[#2B3443] transition-colors cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Förfina med filter</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleOpenAdvanced}
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#1E2531] border border-[#2B3443] transition-colors cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Förfina med filter</span>
+              </button>
+            </div>
+            <p className="hidden md:block text-center text-[10px] text-[#8D97A8]/80">
+              ↑↓ navigera · ↵ välj · Esc stäng
+            </p>
           </div>
         )}
       </div>

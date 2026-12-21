@@ -2,13 +2,16 @@
 
 import { useRef, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
-import type { LibraryProviderInfo } from './types';
+import type { LibraryProviderInfo, MediaItem } from './types';
 
 // In-memory module caches to avoid repeated network calls and UI flashing when navigating back
 const pageSectionsCache = new Map<string, any>();
 const streamingNewsCache = new Map<string, any>();
 let continueWatchingCache: { active: any[]; meta: Record<number, any> } | null = null;
-let forYouCache: { items: any[]; libraryCount: number } | null = null;
+const forYouCache = new Map<
+  string,
+  { items: MediaItem[]; seedTitles: string[]; libraryCount: number }
+>();
 let libraryProvidersCache: Record<string, LibraryProviderInfo> = {};
 
 export function getCachedLibraryProviders(): Record<string, LibraryProviderInfo> {
@@ -43,12 +46,15 @@ export function setCachedContinueWatching(data: { active: any[]; meta: Record<nu
   continueWatchingCache = data;
 }
 
-export function getCachedForYou() {
-  return forYouCache;
+export function getCachedForYou(key = 'default') {
+  return forYouCache.get(key) || null;
 }
 
-export function setCachedForYou(data: { items: any[]; libraryCount: number }) {
-  forYouCache = data;
+export function setCachedForYou(
+  key: string,
+  data: { items: MediaItem[]; seedTitles: string[]; libraryCount: number }
+) {
+  forYouCache.set(key, data);
 }
 
 /**

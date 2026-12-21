@@ -84,6 +84,8 @@ export interface DiscoverFilters {
   genreId?: number;
   minRating?: number;
   year?: number;
+  yearFrom?: number;
+  yearTo?: number;
   sortBy?: string;
   page?: number;
   originalLanguage?: string;

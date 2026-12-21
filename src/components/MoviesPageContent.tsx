@@ -11,6 +11,7 @@ import {
 import { MediaItem, MovieMonetizationFilter } from '@/lib/types';
 import { CuratedCategoryRow } from '@/lib/seasonal';
 import { SWEDISH_STREAMING_PROVIDERS, filterUpcomingByProviders } from '@/lib/tmdb';
+import { useWatchedMediaIds } from '@/lib/useWatchedMediaIds';
 import UnifiedFilterPanel, { FilterModeTab } from './UnifiedFilterPanel';
 import StreamingNewsRow from './StreamingNewsRow';
 import HorizontalMediaRow from './HorizontalMediaRow';
@@ -47,13 +48,15 @@ export default function MoviesPageContent({
     }
     return [];
   });
+  const { watchedKeys, watchedCount } = useWatchedMediaIds();
   const [catalogMonetization, setCatalogMonetization] = useState<MovieMonetizationFilter>('all');
   const [genreId, setGenreId] = useState<number | null>(null);
   const [minRating, setMinRating] = useState<number | null>(null);
-  const [year, setYear] = useState<number | null>(null);
+  const [year, setYear] = useState<string | null>(null);
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<string>('popularity.desc');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [hideWatched, setHideWatched] = useState(false);
 
   const initialProviderKey = selectedProviderIds.length > 0 ? `movies_${selectedProviderIds.slice().sort().join(',')}` : '';
   const initialCached = initialProviderKey ? getCachedPageSections(initialProviderKey) : null;
@@ -162,7 +165,15 @@ export default function MoviesPageContent({
     (sortBy !== 'popularity.desc' ? 1 : 0);
 
   const hasAnyFilterActive =
-    activeFilterCount > 0 || selectedProviderIds.length > 0 || catalogMonetization !== 'all';
+    activeFilterCount > 0 ||
+    selectedProviderIds.length > 0 ||
+    catalogMonetization !== 'all' ||
+    hideWatched;
+
+  const filterWatched = (list: MediaItem[]) =>
+    hideWatched
+      ? list.filter((item) => !watchedKeys.has(`${item.media_type}-${item.id}`))
+      : list;
 
   const handleResetAllFilters = () => {
     setSelectedProviderIds([]);
@@ -173,6 +184,7 @@ export default function MoviesPageContent({
     setOriginalLanguage(null);
     setSortBy('popularity.desc');
     setIsFilterOpen(false);
+    setHideWatched(false);
     try {
       sessionStorage.removeItem('bingelog_selected_providers');
     } catch {
@@ -254,6 +266,9 @@ export default function MoviesPageContent({
         onToggleAdvanced={() => setIsFilterOpen((prev) => !prev)}
         hasAnyFilterActive={hasAnyFilterActive}
         onResetAll={handleResetAllFilters}
+        hideWatched={hideWatched}
+        onHideWatchedChange={setHideWatched}
+        watchedCount={watchedCount}
       />
 
       {/* When in Theatrical mode: Highlight bio films directly */}
@@ -261,7 +276,7 @@ export default function MoviesPageContent({
         <>
           {isTheatricalMode && (
             <>
-              {theatricalMovies.length > 0 && (
+              {filterWatched(theatricalMovies).length > 0 && (
                 <HorizontalMediaRow
                   rowId="movies_theatrical"
                   title="Bioaktuella filmer just nu"
@@ -269,7 +284,7 @@ export default function MoviesPageContent({
                   badge="På bio"
                   iconType="film"
                   iconColor="text-[#E9A23B]"
-                  items={theatricalMovies}
+                  items={filterWatched(theatricalMovies)}
                 />
               )}
             </>
@@ -278,7 +293,7 @@ export default function MoviesPageContent({
           {/* When in Rent/Buy mode: Highlight digital rent & buy directly */}
           {isRentBuyMode && (
             <>
-              {filteredRentBuy.length > 0 && (
+              {filterWatched(filteredRentBuy).length > 0 && (
                 <HorizontalMediaRow
                   rowId="movies_rent_buy"
                   title={isFilteredByProvider ? `Hyr & köp på ${providerLabel}` : 'Nytt att hyra & köpa digitalt'}
@@ -290,7 +305,7 @@ export default function MoviesPageContent({
                   badge="Hyr & Köp"
                   iconType="film"
                   iconColor="text-sky-400"
-                  items={filteredRentBuy}
+                  items={filterWatched(filteredRentBuy)}
                 />
               )}
             </>
@@ -304,10 +319,12 @@ export default function MoviesPageContent({
                 initialItems={initialNewReleases}
                 selectedProviderIds={selectedProviderIds}
                 defaultMediaType="movie"
+                hideWatched={hideWatched}
+                watchedKeys={watchedKeys}
               />
 
               {/* 3. Horizontal Row: "Populära filmer" */}
-              {filteredPopular.length > 0 && (
+              {filterWatched(filteredPopular).length > 0 && (
                 <HorizontalMediaRow
                   rowId="movies_popular"
                   title={
@@ -322,12 +339,12 @@ export default function MoviesPageContent({
                   }
                   iconType="sparkles"
                   iconColor="text-[#E9A23B]"
-                  items={filteredPopular}
+                  items={filterWatched(filteredPopular)}
                 />
               )}
 
               {/* 4. Horizontal Row: "Bioaktuella filmer" - Visas endast om ej filtrerat på abonnemangstjänst och läget är Alla */}
-              {!isStreamingOnly && theatricalMovies.length > 0 && (
+              {!isStreamingOnly && filterWatched(theatricalMovies).length > 0 && (
                 <HorizontalMediaRow
                   rowId="movies_theatrical"
                   title="Bioaktuella filmer just nu"
@@ -335,12 +352,12 @@ export default function MoviesPageContent({
                   badge="På bio"
                   iconType="film"
                   iconColor="text-[#E9A23B]"
-                  items={theatricalMovies}
+                  items={filterWatched(theatricalMovies)}
                 />
               )}
 
               {/* 5. Horizontal Row: "Nytt att hyra & köpa" */}
-              {!isStreamingOnly && filteredRentBuy.length > 0 && (
+              {!isStreamingOnly && filterWatched(filteredRentBuy).length > 0 && (
                 <HorizontalMediaRow
                   rowId="movies_rent_buy"
                   title={
@@ -356,12 +373,12 @@ export default function MoviesPageContent({
                   badge="Hyr & Köp"
                   iconType="film"
                   iconColor="text-sky-400"
-                  items={filteredRentBuy}
+                  items={filterWatched(filteredRentBuy)}
                 />
               )}
 
               {/* 6. Kommande filmer */}
-              {activeUpcomingMovies.length > 0 && (
+              {filterWatched(activeUpcomingMovies).length > 0 && (
                 <HorizontalMediaRow
                   rowId="movies_upcoming"
                   title={
@@ -376,7 +393,7 @@ export default function MoviesPageContent({
                   }
                   iconType="calendar"
                   iconColor="text-[#E9A23B]"
-                  items={activeUpcomingMovies}
+                  items={filterWatched(activeUpcomingMovies)}
                   moreLink={{
                     href: '/upcoming?tab=movies',
                     label: 'Visa alla kommande',
@@ -386,18 +403,22 @@ export default function MoviesPageContent({
 
               {/* 7. Samtliga genre- & kategorisektioner */}
               <div className={`space-y-2 transition-opacity duration-200 ${loadingSections ? 'opacity-60' : 'opacity-100'}`}>
-                {filteredCuratedRows.map((row) => (
-                  <HorizontalMediaRow
-                    key={`movie-row-${row.id}`}
-                    rowId={`movies_curated_${row.id}`}
-                    title={isFilteredByProvider ? `${row.title} • ${providerLabel}` : row.title}
-                    description={row.description}
-                    badge={row.badge}
-                    iconType={row.iconType}
-                    iconColor={row.iconColor}
-                    items={row.items}
-                  />
-                ))}
+                {filteredCuratedRows.map((row) => {
+                  const rowItems = filterWatched(row.items);
+                  if (rowItems.length === 0) return null;
+                  return (
+                    <HorizontalMediaRow
+                      key={`movie-row-${row.id}`}
+                      rowId={`movies_curated_${row.id}`}
+                      title={isFilteredByProvider ? `${row.title} • ${providerLabel}` : row.title}
+                      description={row.description}
+                      badge={row.badge}
+                      iconType={row.iconType}
+                      iconColor={row.iconColor}
+                      items={rowItems}
+                    />
+                  );
+                })}
               </div>
             </>
           )}
@@ -434,6 +455,8 @@ export default function MoviesPageContent({
           onExternalOriginalLanguageChange={setOriginalLanguage}
           hideProviderTabs={true}
           hideFilterBar={true}
+          hideWatched={hideWatched}
+          onHideWatchedChange={setHideWatched}
         />
       </div>
     </div>

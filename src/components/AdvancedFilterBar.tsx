@@ -6,6 +6,7 @@ import { MOCK_GENRES } from '@/lib/mock-data';
 import { MediaType, PersonSearchResult } from '@/lib/types';
 import { searchMultiLive, getImageUrl, SWEDISH_STREAMING_PROVIDERS } from '@/lib/tmdb';
 import { useUserProviders } from '@/context/UserProvidersContext';
+import { DECADE_OPTIONS, EXACT_YEAR_OPTIONS, LANGUAGE_OPTIONS } from '@/lib/filterUtils';
 
 interface AdvancedFilterBarProps {
   mediaType: 'all' | MediaType;
@@ -14,8 +15,8 @@ interface AdvancedFilterBarProps {
   onGenreChange: (id: number | null) => void;
   minRating: number | null;
   onMinRatingChange: (rating: number | null) => void;
-  year: number | null;
-  onYearChange: (year: number | null) => void;
+  year: string | null;
+  onYearChange: (year: string | null) => void;
   originalLanguage: string | null;
   onOriginalLanguageChange: (lang: string | null) => void;
   sortBy: string;
@@ -29,22 +30,6 @@ interface AdvancedFilterBarProps {
   hideMediaType?: boolean;
   embedded?: boolean;
 }
-
-const YEAR_OPTIONS = [
-  { label: 'Alla år', value: null },
-  { label: '2026', value: 2026 },
-  { label: '2025', value: 2025 },
-  { label: '2024', value: 2024 },
-  { label: '2023', value: 2023 },
-  { label: '2022', value: 2022 },
-  { label: '2021', value: 2021 },
-  { label: '2020', value: 2020 },
-  { label: '2019', value: 2019 },
-  { label: '2015', value: 2015 },
-  { label: '2010', value: 2010 },
-  { label: '2000', value: 2000 },
-  { label: '1990', value: 1990 },
-];
 
 export default function AdvancedFilterBar({
   mediaType,
@@ -353,40 +338,50 @@ export default function AdvancedFilterBar({
           </select>
         </div>
 
-        {/* Utgivningsår */}
+        {/* År / Decennium */}
         <div className={hideMediaType ? 'col-span-1' : undefined}>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
-            Utgivningsår
+            År / Decennium
           </label>
           <select
             value={year || ''}
-            onChange={(e) => onYearChange(e.target.value ? parseInt(e.target.value, 10) : null)}
+            onChange={(e) => onYearChange(e.target.value || null)}
             className="w-full bg-[#0F1218] border border-[#2B3443] rounded-xl px-3 py-2 text-xs text-[#ECE9E3] focus:outline-none focus:border-[#E9A23B] cursor-pointer"
           >
-            {YEAR_OPTIONS.map((y) => (
-              <option key={y.label} value={y.value || ''}>
-                {y.label}
-              </option>
-            ))}
+            <option value="">Alla år</option>
+            <optgroup label="Decennium">
+              {DECADE_OPTIONS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Enskilt år">
+              {EXACT_YEAR_OPTIONS.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </div>
 
-        {/* Språk / Svenskt innehåll */}
+        {/* Originalspråk */}
         <div className={hideMediaType ? 'col-span-2 sm:col-span-1' : undefined}>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
-            Svenskt innehåll
+            Originalspråk
           </label>
-          <button
-            type="button"
-            onClick={() => onOriginalLanguageChange(originalLanguage === 'sv' ? null : 'sv')}
-            className={`w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              originalLanguage === 'sv'
-                ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] font-bold shadow-sm'
-                : 'bg-[#0F1218] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
-            }`}
+          <select
+            value={originalLanguage || ''}
+            onChange={(e) => onOriginalLanguageChange(e.target.value || null)}
+            className="w-full bg-[#0F1218] border border-[#2B3443] rounded-xl px-3 py-2 text-xs text-[#ECE9E3] focus:outline-none focus:border-[#E9A23B] cursor-pointer"
           >
-            <span>🇸🇪 Svensk produktion</span>
-          </button>
+            {LANGUAGE_OPTIONS.map((lang) => (
+              <option key={lang.value || 'all'} value={lang.value}>
+                {lang.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Lägsta betyg */}

@@ -15,9 +15,11 @@ import {
   Calendar,
   SlidersHorizontal,
   RotateCcw,
+  EyeOff,
 } from 'lucide-react';
 import { MediaItem, MediaType, MovieMonetizationFilter, PersonSearchResult } from '@/lib/types';
 import { getImageUrl, getMediaGenreNames } from '@/lib/tmdb';
+import { useWatchedMediaIds } from '@/lib/useWatchedMediaIds';
 import MediaCard from './MediaCard';
 import StatusSelector from './StatusSelector';
 import ProviderFilterTabs from './ProviderFilterTabs';
@@ -40,13 +42,15 @@ interface ExploreFeedProps {
   onExternalGenreChange?: (id: number | null) => void;
   externalMinRating?: number | null;
   onExternalMinRatingChange?: (rating: number | null) => void;
-  externalYear?: number | null;
-  onExternalYearChange?: (year: number | null) => void;
+  externalYear?: string | null;
+  onExternalYearChange?: (year: string | null) => void;
   externalSortBy?: string;
   onExternalSortChange?: (sort: string) => void;
   externalOriginalLanguage?: string | null;
   onExternalOriginalLanguageChange?: (lang: string | null) => void;
   hideFilterBar?: boolean;
+  hideWatched?: boolean;
+  onHideWatchedChange?: (hide: boolean) => void;
 }
 
 export default function ExploreFeed({
@@ -71,8 +75,21 @@ export default function ExploreFeed({
   externalOriginalLanguage,
   onExternalOriginalLanguageChange,
   hideFilterBar = false,
+  hideWatched: externalHideWatched,
+  onHideWatchedChange: onExternalHideWatchedChange,
 }: ExploreFeedProps) {
   const router = useRouter();
+  const { watchedKeys, watchedCount } = useWatchedMediaIds();
+  const [internalHideWatched, setInternalHideWatched] = useState(false);
+  const effectiveHideWatched =
+    externalHideWatched !== undefined ? externalHideWatched : internalHideWatched;
+  const setEffectiveHideWatched = (hide: boolean) => {
+    if (onExternalHideWatchedChange) {
+      onExternalHideWatchedChange(hide);
+    } else {
+      setInternalHideWatched(hide);
+    }
+  };
   const [internalProviderIds, setInternalProviderIds] = useState<number[]>([]);
   const [internalMonetizationType, setInternalMonetizationType] = useState<MovieMonetizationFilter>('all');
 
@@ -97,7 +114,7 @@ export default function ExploreFeed({
   const [internalMediaType, setInternalMediaType] = useState<'all' | MediaType>(defaultMediaType);
   const [internalGenreId, setInternalGenreId] = useState<number | null>(null);
   const [internalMinRating, setInternalMinRating] = useState<number | null>(null);
-  const [internalYear, setInternalYear] = useState<number | null>(null);
+  const [internalYear, setInternalYear] = useState<string | null>(null);
   const [internalOriginalLanguage, setInternalOriginalLanguage] = useState<string | null>(null);
   const [internalSortBy, setInternalSortBy] = useState<string>('popularity.desc');
 
@@ -120,7 +137,7 @@ export default function ExploreFeed({
   };
 
   const year = externalYear !== undefined ? externalYear : internalYear;
-  const setYear = (y: number | null) => {
+  const setYear = (y: string | null) => {
     if (onExternalYearChange) onExternalYearChange(y);
     else setInternalYear(y);
   };
@@ -172,7 +189,7 @@ export default function ExploreFeed({
           if (saved.mediaType !== undefined) setMediaType(saved.mediaType);
           if (saved.genreId !== undefined) setGenreId(saved.genreId);
           if (saved.minRating !== undefined) setMinRating(saved.minRating);
-          if (saved.year !== undefined) setYear(saved.year);
+          if (saved.year !== undefined) setYear(saved.year != null ? String(saved.year) : null);
           if (saved.originalLanguage !== undefined) setOriginalLanguage(saved.originalLanguage);
           if (saved.sortBy !== undefined) setSortBy(saved.sortBy);
           if (saved.viewMode !== undefined) setViewMode(saved.viewMode);
@@ -375,6 +392,11 @@ export default function ExploreFeed({
     .map((id) => SWEDISH_STREAMING_PROVIDERS.find((p) => p.id === id)?.name)
     .filter(Boolean) as string[];
 
+  const displayedItems = effectiveHideWatched
+    ? items.filter((item) => !watchedKeys.has(`${item.media_type}-${item.id}`))
+    : items;
+  const hiddenWatchedCount = items.length - displayedItems.length;
+
   const getHeaderTitle = () => {
     const typeLabel = mediaType === 'movie' ? 'filmer' : mediaType === 'tv' ? 'serier' : 'titlar';
     const typePrefix =
@@ -526,7 +548,8 @@ export default function ExploreFeed({
               {getHeaderTitle()}
             </h2>
             <span className="text-xs text-[#8D97A8] font-medium ml-1 flex-shrink-0">
-              ({items.length} titlar)
+              ({displayedItems.length} titlar
+              {hiddenWatchedCount > 0 ? ` · ${hiddenWatchedCount} sedda dolda` : ''})
             </span>
           </div>
 
@@ -606,6 +629,23 @@ export default function ExploreFeed({
               </div>
             )}
 
+            {/* Hide Watched Toggle */}
+            {(watchedCount > 0 || effectiveHideWatched) && (
+              <button
+                type="button"
+                onClick={() => setEffectiveHideWatched(!effectiveHideWatched)}
+                aria-pressed={effectiveHideWatched}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all flex-shrink-0 cursor-pointer active:scale-95 ${
+                  effectiveHideWatched
+                    ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] font-bold shadow-sm shadow-[#E9A23B]/20'
+                    : 'bg-[#171C25] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3] hover:border-[#E9A23B]/50'
+                }`}
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Dölj sedda</span>
+              </button>
+            )}
+
             {/* View Mode Switcher (Grid / List) */}
             <div className="flex items-center gap-1 bg-[#171C25] p-1 rounded-xl border border-[#2B3443] flex-shrink-0">
               <button
@@ -678,6 +718,45 @@ export default function ExploreFeed({
           <Loader2 className="w-8 h-8 animate-spin text-[#E9A23B]" />
           <span className="text-xs font-medium">Hämtar titlar från streamingtjänster...</span>
         </div>
+      ) : displayedItems.length === 0 && items.length > 0 && effectiveHideWatched ? (
+        <div className="py-20 text-center border border-dashed border-[#2B3443] rounded-3xl bg-[#171C25]/40 px-4">
+          <EyeOff className="w-10 h-10 text-[#8D97A8] mx-auto mb-3" />
+          <h3 className="text-base font-bold text-[#ECE9E3]">
+            Alla laddade titlar här är redan sedda
+          </h3>
+          <p className="text-xs text-[#8D97A8] max-w-sm mx-auto mt-1">
+            Ladda fler resultat för att hitta nytt, eller visa även titlar du redan sett.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mt-4">
+            {hasMore && (
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Laddar fler...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Ladda fler titlar</span>
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setEffectiveHideWatched(false)}
+              className="px-4 py-2 rounded-xl bg-[#1E2531] hover:bg-[#2B3443] text-[#ECE9E3] text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Visa även sedda
+            </button>
+          </div>
+        </div>
       ) : items.length === 0 ? (
         <div className="py-20 text-center border border-dashed border-[#2B3443] rounded-3xl bg-[#171C25]/40">
           <Frown className="w-10 h-10 text-[#8D97A8] mx-auto mb-3" />
@@ -697,7 +776,7 @@ export default function ExploreFeed({
         /* Grid Layout (2 cols mobile, 3 cols sm, 4 cols md/lg) */
         <div className="space-y-8">
           <div className="grid grid-cols-2 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4 md:gap-5 lg:gap-6">
-            {items.map((item) => (
+            {displayedItems.map((item) => (
               <MediaCard key={`feed-grid-${item.media_type}-${item.id}`} item={item} />
             ))}
           </div>
@@ -729,7 +808,7 @@ export default function ExploreFeed({
       ) : (
         /* List Layout (Detailed rows) */
         <div className="space-y-3">
-          {items.map((item) => {
+          {displayedItems.map((item) => {
             const year =
               item.release_date?.slice(0, 4) || item.first_air_date?.slice(0, 4) || '';
             const detailUrl = `/${item.media_type}/${item.id}`;

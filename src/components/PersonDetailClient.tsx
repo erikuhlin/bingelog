@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { PersonDetails, PersonGroupedCredits, PersonCreditItem, MediaType } from '@/lib/types';
 import { getImageUrl } from '@/lib/tmdb';
+import { DECADE_OPTIONS, matchesYearFilter } from '@/lib/filterUtils';
 import MediaCard from '@/components/MediaCard';
 import DetailBackButton from '@/components/DetailBackButton';
 
@@ -72,6 +73,7 @@ export default function PersonDetailClient({ person, credits }: PersonDetailClie
 
   const [activeTab, setActiveTab] = useState<TabType>(defaultTab);
   const [filterType, setFilterType] = useState<'all' | MediaType>('all');
+  const [yearFilter, setYearFilter] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortType>('popularity');
   const [isBioExpanded, setIsBioExpanded] = useState(false);
 
@@ -111,6 +113,13 @@ export default function PersonDetailClient({ person, credits }: PersonDetailClie
       result = result.filter((i) => i.media_type === filterType);
     }
 
+    // Filter by decade
+    if (yearFilter) {
+      result = result.filter((i) =>
+        matchesYearFilter(i.release_date || i.first_air_date, yearFilter)
+      );
+    }
+
     // Sort
     result.sort((a, b) => {
       if (sortBy === 'rating') {
@@ -131,7 +140,7 @@ export default function PersonDetailClient({ person, credits }: PersonDetailClie
     });
 
     return result;
-  }, [currentTabItems, filterType, sortBy]);
+  }, [currentTabItems, filterType, yearFilter, sortBy]);
 
   // Department labels
   const roleBadges: { label: string; icon: React.ReactNode }[] = [];
@@ -409,6 +418,20 @@ export default function PersonDetailClient({ person, credits }: PersonDetailClie
               </button>
             </div>
 
+            {/* Decade Filter */}
+            <select
+              value={yearFilter || ''}
+              onChange={(e) => setYearFilter(e.target.value || null)}
+              className="bg-[#171C25] border border-[#2B3443] text-[#ECE9E3] text-xs font-semibold rounded-xl px-3 py-1.5 focus:border-[#E9A23B] focus:outline-none transition-colors cursor-pointer"
+            >
+              <option value="">Alla år</option>
+              {DECADE_OPTIONS.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.shortLabel}
+                </option>
+              ))}
+            </select>
+
             {/* Sort Dropdown */}
             <select
               value={sortBy}
@@ -467,6 +490,7 @@ export default function PersonDetailClient({ person, credits }: PersonDetailClie
               type="button"
               onClick={() => {
                 setFilterType('all');
+                setYearFilter(null);
                 setActiveTab('all');
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E9A23B] text-[#0F1218] text-xs font-bold hover:bg-[#F2B04E] transition-all cursor-pointer"

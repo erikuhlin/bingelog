@@ -15,6 +15,8 @@ import {
   ArrowLeft,
   RotateCcw,
   X,
+  EyeOff,
+  Check,
 } from 'lucide-react';
 import {
   getPersonDetails,
@@ -25,6 +27,13 @@ import {
   matchesGenre,
 } from '@/lib/tmdb';
 import { normalizeSwedishProviderId } from '@/lib/streamingServices';
+import {
+  matchesYearFilter,
+  getYearFilterLabel,
+  getLanguageFilterLabel,
+} from '@/lib/filterUtils';
+import { useWatchedMediaIds } from '@/lib/useWatchedMediaIds';
+import { useUserProviders } from '@/context/UserProvidersContext';
 import { MediaItem, PersonDetails, PersonSearchResult, MediaType } from '@/lib/types';
 import { MOCK_GENRES } from '@/lib/mock-data';
 import MediaCard from '@/components/MediaCard';
@@ -40,7 +49,7 @@ function SearchPageContent() {
   const personParam = searchParams.get('person') || '';
   const genreParam = searchParams.get('genre') ? parseInt(searchParams.get('genre')!, 10) : null;
   const ratingParam = searchParams.get('minRating') ? parseFloat(searchParams.get('minRating')!) : null;
-  const yearParam = searchParams.get('year') ? parseInt(searchParams.get('year')!, 10) : null;
+  const yearParam = searchParams.get('year') || null;
   const langParam = searchParams.get('lang') || null;
   const typeParam = (searchParams.get('type') as 'all' | MediaType) || 'all';
   const sortParam = searchParams.get('sort') || 'popularity.desc';
@@ -51,14 +60,24 @@ function SearchPageContent() {
   }, [searchParams]);
 
   // State
+  const { watchedKeys, watchedCount } = useWatchedMediaIds();
+  const { activeProviderIds, isLoaded: providersLoaded } = useUserProviders();
   const [inputQuery, setInputQuery] = useState(queryParam);
   const [mediaType, setMediaType] = useState<'all' | MediaType>(typeParam);
   const [genreId, setGenreId] = useState<number | null>(genreParam);
   const [providerIds, setProviderIds] = useState<number[]>(providersParam);
+  const isMyServicesSelected = useMemo(() => {
+    if (activeProviderIds.length === 0 || providerIds.length !== activeProviderIds.length) {
+      return false;
+    }
+    const currentSet = new Set(providerIds.map((id) => normalizeSwedishProviderId(id)));
+    return activeProviderIds.every((id) => currentSet.has(normalizeSwedishProviderId(id)));
+  }, [activeProviderIds, providerIds]);
   const [minRating, setMinRating] = useState<number | null>(ratingParam);
-  const [year, setYear] = useState<number | null>(yearParam);
+  const [year, setYear] = useState<string | null>(yearParam);
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(langParam);
   const [sortBy, setSortBy] = useState<string>(sortParam);
+  const [hideWatched, setHideWatched] = useState(false);
   const [selectedPersons, setSelectedPersons] = useState<PersonSearchResult[]>([]);
   const [isFilterOpen, setIsFilterOpen] = useState(isAdvancedParam || Boolean(genreParam || ratingParam || yearParam || langParam || providersParam.length > 0));
 
@@ -159,6 +178,7 @@ function SearchPageContent() {
     setYear(null);
     setOriginalLanguage(null);
     setSortBy('popularity.desc');
+    setHideWatched(false);
     setSelectedPersons([]);
     updateUrl({
       type: null,
@@ -190,9 +210,9 @@ function SearchPageContent() {
     setMinRating(rating);
     updateUrl({ minRating: rating ? String(rating) : null });
   };
-  const handleYearChange = (y: number | null) => {
+  const handleYearChange = (y: string | null) => {
     setYear(y);
-    updateUrl({ year: y ? String(y) : null });
+    updateUrl({ year: y || null });
   };
   const handleLangChange = (lang: string | null) => {
     setOriginalLanguage(lang);
@@ -387,10 +407,14 @@ function SearchPageContent() {
           if (!hasMatch) return false;
         }
 
-        // Year
-        if (year) {
-          const itemYear = (item.release_date || item.first_air_date || '').slice(0, 4);
-          if (itemYear !== String(year)) return false;
+        // Year / Decade
+        if (year && !matchesYearFilter(item.release_date || item.first_air_date, year)) {
+          return false;
+        }
+
+        // Hide watched
+        if (hideWatched && watchedKeys.has(`${item.media_type}-${item.id}`)) {
+          return false;
         }
 
         // Min rating
@@ -430,7 +454,7 @@ function SearchPageContent() {
         // Default popularity
         return (b.popularity || 0) - (a.popularity || 0);
       });
-  }, [rawItems, mediaType, genreId, providerIds, year, minRating, originalLanguage, queryParam, selectedPersons, sortBy]);
+  }, [rawItems, mediaType, genreId, providerIds, year, hideWatched, watchedKeys, minRating, originalLanguage, queryParam, selectedPersons, sortBy]);
 
   const movieCount = filteredItems.filter((i) => i.media_type === 'movie').length;
   const tvCount = filteredItems.filter((i) => i.media_type === 'tv').length;
@@ -638,6 +662,68 @@ function SearchPageContent() {
                   <X className="w-3 h-3" />
                 </button>
               </span>
+            )}
+
+            {year && (
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#E9A23B]/15 border border-[#E9A23B]/30 text-xs font-bold text-[#E9A23B]">
+                <span>År: {getYearFilterLabel(year) || year}</span>
+                <button
+                  type="button"
+                  onClick={() => handleYearChange(null)}
+                  className="hover:text-[#ECE9E3] p-0.5 cursor-pointer"
+                  title="Ta bort årsfilter"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            {originalLanguage && (
+              <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#E9A23B]/15 border border-[#E9A23B]/30 text-xs font-bold text-[#E9A23B]">
+                <span>{getLanguageFilterLabel(originalLanguage)}</span>
+                <button
+                  type="button"
+                  onClick={() => handleLangChange(null)}
+                  className="hover:text-[#ECE9E3] p-0.5 cursor-pointer"
+                  title="Ta bort språkfilter"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            )}
+
+            {providersLoaded && activeProviderIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleProviderChange(isMyServicesSelected ? [] : activeProviderIds)
+                }
+                aria-pressed={isMyServicesSelected}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer active:scale-95 ${
+                  isMyServicesSelected
+                    ? 'bg-[#6FA98A] text-[#0F1218] border-[#6FA98A] font-bold shadow-sm shadow-[#6FA98A]/20'
+                    : 'bg-[#6FA98A]/10 text-[#6FA98A] border-[#6FA98A]/35 hover:bg-[#6FA98A]/20'
+                }`}
+              >
+                {isMyServicesSelected && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+                <span>Mina tjänster ({activeProviderIds.length})</span>
+              </button>
+            )}
+
+            {(watchedCount > 0 || hideWatched) && (
+              <button
+                type="button"
+                onClick={() => setHideWatched((prev) => !prev)}
+                aria-pressed={hideWatched}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer active:scale-95 ${
+                  hideWatched
+                    ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] font-bold shadow-sm shadow-[#E9A23B]/20'
+                    : 'bg-[#171C25] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3] hover:border-[#E9A23B]/50'
+                }`}
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Dölj sedda</span>
+              </button>
             )}
           </div>
 

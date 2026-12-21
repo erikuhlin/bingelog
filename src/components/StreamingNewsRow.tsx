@@ -20,17 +20,26 @@ interface StreamingNewsRowProps {
   initialItems: MediaItem[];
   selectedProviderIds: number[];
   defaultMediaType?: 'all' | MediaType;
+  hideWatched?: boolean;
+  watchedKeys?: Set<string>;
 }
 
 export default function StreamingNewsRow({
   initialItems,
   selectedProviderIds,
   defaultMediaType = 'all',
+  hideWatched = false,
+  watchedKeys,
 }: StreamingNewsRowProps) {
   const [items, setItems] = useState<MediaItem[]>(initialItems);
   const [loading, setLoading] = useState(false);
   const hasMountedRef = useRef(false);
   const prevFilterKeyRef = useRef('');
+
+  const displayedItems =
+    hideWatched && watchedKeys
+      ? items.filter((item) => !watchedKeys.has(`${item.media_type}-${item.id}`))
+      : items;
 
   const {
     rowRef,
@@ -41,7 +50,7 @@ export default function StreamingNewsRow({
     scrollRightBy,
   } = useHorizontalScroll({
     rowId: `streaming_news_${defaultMediaType}`,
-    itemsCount: items?.length || 0,
+    itemsCount: displayedItems.length,
   });
 
   const selectedProviderNames = selectedProviderIds
@@ -197,7 +206,7 @@ export default function StreamingNewsRow({
             Hämtar nyheter{selectedProviderNames.length > 0 ? ` på ${selectedProviderNames.join(', ')}` : ''}...
           </span>
         </div>
-      ) : items.length > 0 ? (
+      ) : displayedItems.length > 0 ? (
         <div
           ref={rowRef}
           onScroll={handleScroll}
@@ -205,7 +214,7 @@ export default function StreamingNewsRow({
           onClickCapture={handleClickCapture}
           className="w-full max-w-full flex overflow-x-auto gap-3 sm:gap-4 pb-3 scrollbar-none snap-x snap-mandatory overscroll-x-contain"
         >
-          {items.map((item) => (
+          {displayedItems.map((item) => (
             <div
               key={`news-${item.media_type}-${item.id}`}
               className="w-36 xs:w-40 sm:w-44 md:w-48 flex-shrink-0 snap-start"

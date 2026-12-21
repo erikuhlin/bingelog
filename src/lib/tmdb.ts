@@ -660,6 +660,8 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     genreId,
     minRating,
     year,
+    yearFrom,
+    yearTo,
     sortBy = 'popularity.desc',
     page = 1,
     originalLanguage,
@@ -667,6 +669,7 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     newReleasesOnly = false,
   } = filters;
 
+  const hasYearFilter = Boolean(year || yearFrom || yearTo);
   const hasProviders = Boolean(providerIds && providerIds.length > 0);
   const now = new Date();
   const today = now.toISOString().split('T')[0];
@@ -691,7 +694,7 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
   if (monetizationType === 'theatrical') {
     baseParams.region = 'SE';
     baseParams.with_release_type = '2|3';
-    if (!year) {
+    if (!hasYearFilter) {
       baseParams['primary_release_date.lte'] = today;
       baseParams['primary_release_date.gte'] = daysAgo(90);
     }
@@ -706,7 +709,7 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     }
     baseParams.watch_region = 'SE';
     baseParams.with_watch_monetization_types = 'rent|buy';
-    if (!year && sortBy === 'popularity.desc') {
+    if (!hasYearFilter && sortBy === 'popularity.desc') {
       baseParams['primary_release_date.lte'] = today;
       baseParams['primary_release_date.gte'] = daysAgo(300);
     }
@@ -823,8 +826,13 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     const effectiveSort = newReleasesOnly ? 'primary_release_date.desc' : sortBy;
     const params: Record<string, string | number> = { ...baseParams, sort_by: effectiveSort };
     if (movieGenresParam) params.with_genres = movieGenresParam;
-    if (year) params.primary_release_year = year;
-    if (newReleasesOnly && !year) {
+    if (year) {
+      params.primary_release_year = year;
+    } else if (yearFrom || yearTo) {
+      if (yearFrom) params['primary_release_date.gte'] = `${yearFrom}-01-01`;
+      if (yearTo) params['primary_release_date.lte'] = `${yearTo}-12-31`;
+    }
+    if (newReleasesOnly && !hasYearFilter) {
       params['primary_release_date.lte'] = today;
       params['primary_release_date.gte'] = daysAgo(365);
       params['vote_count.gte'] = hasProviders ? 2 : 8;
@@ -838,12 +846,17 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     const effectiveSort = newReleasesOnly ? 'first_air_date.desc' : getTvSortBy(sortBy);
     const params: Record<string, string | number> = { ...baseParams, sort_by: effectiveSort };
     if (tvGenresParam) params.with_genres = tvGenresParam;
-    if (year) params.first_air_date_year = year;
+    if (year) {
+      params.first_air_date_year = year;
+    } else if (yearFrom || yearTo) {
+      if (yearFrom) params['first_air_date.gte'] = `${yearFrom}-01-01`;
+      if (yearTo) params['first_air_date.lte'] = `${yearTo}-12-31`;
+    }
     // Always exclude talkshows, news, and soaps unless user explicitly filtered by one of those genres
     if (!tvGenresParam || (!tvGenresParam.includes('10763') && !tvGenresParam.includes('10767') && !tvGenresParam.includes('10766'))) {
       params.without_genres = '10763,10767,10766';
     }
-    if (newReleasesOnly && !year) {
+    if (newReleasesOnly && !hasYearFilter) {
       params['first_air_date.lte'] = today;
       params['first_air_date.gte'] = daysAgo(365);
       params['vote_count.gte'] = hasProviders ? 2 : 5;
@@ -861,8 +874,13 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     sort_by: newReleasesOnly ? 'primary_release_date.desc' : sortBy,
   };
   if (movieGenresParam) movieParams.with_genres = movieGenresParam;
-  if (year) movieParams.primary_release_year = year;
-  if (newReleasesOnly && !year) {
+  if (year) {
+    movieParams.primary_release_year = year;
+  } else if (yearFrom || yearTo) {
+    if (yearFrom) movieParams['primary_release_date.gte'] = `${yearFrom}-01-01`;
+    if (yearTo) movieParams['primary_release_date.lte'] = `${yearTo}-12-31`;
+  }
+  if (newReleasesOnly && !hasYearFilter) {
     movieParams['primary_release_date.lte'] = today;
     movieParams['primary_release_date.gte'] = daysAgo(365);
     movieParams['vote_count.gte'] = hasProviders ? 2 : 8;
@@ -873,12 +891,17 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     sort_by: newReleasesOnly ? 'first_air_date.desc' : getTvSortBy(sortBy),
   };
   if (tvGenresParam) tvParams.with_genres = tvGenresParam;
-  if (year) tvParams.first_air_date_year = year;
+  if (year) {
+    tvParams.first_air_date_year = year;
+  } else if (yearFrom || yearTo) {
+    if (yearFrom) tvParams['first_air_date.gte'] = `${yearFrom}-01-01`;
+    if (yearTo) tvParams['first_air_date.lte'] = `${yearTo}-12-31`;
+  }
   // Always exclude talkshows, news, and soaps unless explicitly requested
   if (!tvGenresParam || (!tvGenresParam.includes('10763') && !tvGenresParam.includes('10767') && !tvGenresParam.includes('10766'))) {
     tvParams.without_genres = '10763,10767,10766';
   }
-  if (newReleasesOnly && !year) {
+  if (newReleasesOnly && !hasYearFilter) {
     tvParams['first_air_date.lte'] = today;
     tvParams['first_air_date.gte'] = daysAgo(365);
     tvParams['vote_count.gte'] = hasProviders ? 2 : 5;
@@ -1255,7 +1278,7 @@ export async function fetchImdbRating(imdbId: string, mediaType: MediaType = 'mo
 export async function getMediaDetails(mediaType: MediaType, id: number): Promise<MediaDetail | null> {
   const endpoint = `/${mediaType}/${id}`;
   const data = await tmdbFetch<any>(endpoint, {
-    append_to_response: 'credits,videos,watch/providers,recommendations,translations,external_ids',
+    append_to_response: 'credits,videos,watch/providers,recommendations,similar,translations,external_ids',
     include_video_language: 'sv,en,null',
   });
 
@@ -1401,9 +1424,57 @@ export async function getMediaDetails(mediaType: MediaType, id: number): Promise
       profile_path: c.profile_path || null,
     })) || [];
 
-    const recommendations = data.recommendations?.results
-      ?.slice(0, 8)
-      ?.map(normalizeMediaItem) || [];
+    type RawRecommendationItem = { id?: number; media_type?: string } & Record<string, unknown>;
+    const seenRecKeys = new Set<string>([`${mediaType}-${id}`]);
+    const rawRecommendations: MediaItem[] = [];
+
+    const appendRawCandidates = (items: unknown, fallbackType: MediaType) => {
+      if (!Array.isArray(items)) return;
+      for (const entry of items as RawRecommendationItem[]) {
+        if (rawRecommendations.length >= 12) break;
+        if (!entry || typeof entry.id !== 'number') continue;
+        const resolvedType: MediaType =
+          entry.media_type === 'tv' || entry.media_type === 'movie'
+            ? entry.media_type
+            : fallbackType;
+        const key = `${resolvedType}-${entry.id}`;
+        if (seenRecKeys.has(key)) continue;
+        seenRecKeys.add(key);
+        rawRecommendations.push(normalizeMediaItem({ ...entry, media_type: resolvedType }));
+      }
+    };
+
+    appendRawCandidates(data.recommendations?.results, mediaType);
+    appendRawCandidates(data.similar?.results, mediaType);
+
+    if (
+      rawRecommendations.length < 4 &&
+      Array.isArray(data.genres) &&
+      typeof data.genres[0]?.id === 'number'
+    ) {
+      try {
+        const genreFallback = await discoverMedia({
+          mediaType,
+          genreId: data.genres[0].id,
+          sortBy: 'popularity.desc',
+          page: 1,
+        });
+        for (const item of genreFallback) {
+          if (rawRecommendations.length >= 12) break;
+          const key = `${item.media_type}-${item.id}`;
+          if (seenRecKeys.has(key)) continue;
+          seenRecKeys.add(key);
+          rawRecommendations.push(item);
+        }
+      } catch {
+        // ignore genre fallback failure
+      }
+    }
+
+    const recommendations =
+      rawRecommendations.length > 0
+        ? await enrichItemsWithProviders(rawRecommendations, false, 12)
+        : [];
 
     const networks = data.networks?.map((n: any) => ({
       id: n.id,

@@ -7,10 +7,10 @@ import { MediaType } from '@/lib/types';
 import EpisodeTracker from '@/components/EpisodeTracker';
 import WatchProvidersSection from '@/components/WatchProvidersSection';
 import MediaActionsBar from '@/components/MediaActionsBar';
-import MediaCard from '@/components/MediaCard';
 import DetailBackButton from '@/components/DetailBackButton';
 import OverviewSection from '@/components/OverviewSection';
 import DetailTrailerPlayer from '@/components/DetailTrailerPlayer';
+import DetailRecommendationsSection from '@/components/DetailRecommendationsSection';
 
 const LANGUAGE_NAMES: Record<string, string> = {
   en: 'Engelska',
@@ -912,20 +912,10 @@ export default async function MediaDetailPage({ params }: PageProps) {
 
       {/* Recommendations Section */}
       {media.recommendations && media.recommendations.length > 0 && (
-        <section className="space-y-4 pt-4 border-t border-[#2B3443]">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-[#E9A23B]" />
-            <h2 className="text-lg md:text-xl font-bold text-[#ECE9E3] tracking-tight">
-              Liknande titlar du kanske gillar
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 md:gap-6">
-            {media.recommendations.map((item) => (
-              <MediaCard key={`rec-${item.id}`} item={item} />
-            ))}
-          </div>
-        </section>
+        <DetailRecommendationsSection
+          items={media.recommendations}
+          title={media.title}
+        />
       )}
     </div>
   );

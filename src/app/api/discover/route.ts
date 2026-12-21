@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import { discoverMedia } from '@/lib/tmdb';
-import { DiscoverFilters } from '@/lib/types';
+import { DiscoverFilters, MovieMonetizationFilter } from '@/lib/types';
+import { parseYearFilter } from '@/lib/filterUtils';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
-  const mediaType = (searchParams.get('mediaType') as any) || 'all';
+  const rawMediaType = searchParams.get('mediaType');
+  const mediaType: 'all' | 'movie' | 'tv' =
+    rawMediaType === 'movie' || rawMediaType === 'tv' ? rawMediaType : 'all';
   // Support comma-separated provider IDs: ?providerIds=8,76
   const rawProviderIds = searchParams.get('providerIds');
   const providerIds = rawProviderIds
@@ -13,12 +16,22 @@ export async function GET(request: Request) {
     : undefined;
   const genreId = searchParams.get('genreId') ? parseInt(searchParams.get('genreId')!, 10) : undefined;
   const minRating = searchParams.get('minRating') ? parseFloat(searchParams.get('minRating')!) : undefined;
-  const year = searchParams.get('year') ? parseInt(searchParams.get('year')!, 10) : undefined;
+  const parsedYear = parseYearFilter(searchParams.get('year'));
+  const rawYearFrom = searchParams.get('yearFrom');
+  const rawYearTo = searchParams.get('yearTo');
+  const explicitYearFrom = rawYearFrom ? parseInt(rawYearFrom, 10) : undefined;
+  const explicitYearTo = rawYearTo ? parseInt(rawYearTo, 10) : undefined;
   const sortBy = searchParams.get('sortBy') || 'popularity.desc';
   const page = searchParams.get('page') ? parseInt(searchParams.get('page')!, 10) : 1;
 
   const originalLanguage = searchParams.get('originalLanguage') || undefined;
-  const monetizationType = (searchParams.get('monetizationType') as any) || 'all';
+  const rawMonetization = searchParams.get('monetizationType');
+  const monetizationType: MovieMonetizationFilter =
+    rawMonetization === 'flatrate' ||
+    rawMonetization === 'theatrical' ||
+    rawMonetization === 'rent_buy'
+      ? rawMonetization
+      : 'all';
   const newReleasesOnly = searchParams.get('newReleasesOnly') === 'true';
 
   const filters: DiscoverFilters = {
@@ -26,7 +39,9 @@ export async function GET(request: Request) {
     providerIds: providerIds && providerIds.length > 0 ? providerIds : undefined,
     genreId,
     minRating,
-    year,
+    year: parsedYear?.exactYear,
+    yearFrom: parsedYear?.yearFrom ?? (explicitYearFrom && !Number.isNaN(explicitYearFrom) ? explicitYearFrom : undefined),
+    yearTo: parsedYear?.yearTo ?? (explicitYearTo && !Number.isNaN(explicitYearTo) ? explicitYearTo : undefined),
     sortBy,
     page,
     originalLanguage,
@@ -38,8 +53,9 @@ export async function GET(request: Request) {
     const results = await discoverMedia(filters);
     const hasMore = results.length >= 10;
     return NextResponse.json({ results, page, hasMore });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Discover API route error:', err);
-    return NextResponse.json({ results: [], page: 1, hasMore: false, error: err?.message }, { status: 500 });
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    return NextResponse.json({ results: [], page: 1, hasMore: false, error: message }, { status: 500 });
   }
 }

@@ -1302,6 +1302,14 @@ function LibraryContent() {
                             <span>+1</span>
                           </button>
                         )}
+                        <Link
+                          href={`/${item.media_type}/${item.tmdb_id}#liknande`}
+                          title={`Hitta titlar som liknar ${item.title}`}
+                          aria-label={`Hitta titlar som liknar ${item.title}`}
+                          className="flex-shrink-0 h-7 w-7 rounded-xl bg-[#0F1218]/60 hover:bg-[#E9A23B]/15 text-[#8D97A8] hover:text-[#E9A23B] border border-[#2B3443] hover:border-[#E9A23B]/40 transition-all flex items-center justify-center"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                        </Link>
                       </div>
                     </div>
                   </div>
@@ -1438,6 +1446,15 @@ function LibraryContent() {
 
                     {/* Right: Actions */}
                     <div className="flex items-center gap-2 flex-shrink-0">
+                      <Link
+                        href={`/${item.media_type}/${item.tmdb_id}#liknande`}
+                        title={`Hitta titlar som liknar ${item.title}`}
+                        aria-label={`Hitta titlar som liknar ${item.title}`}
+                        className="h-8 px-2.5 rounded-xl bg-[#0F1218]/60 hover:bg-[#E9A23B]/15 text-[#8D97A8] hover:text-[#E9A23B] border border-[#2B3443] hover:border-[#E9A23B]/40 text-xs font-semibold transition-all flex items-center gap-1.5"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Liknande</span>
+                      </Link>
                       {item.status === 'watching' && isTv && curEp < totalInSeason && (
                         <button
                           type="button"

@@ -5,6 +5,7 @@ import { Tv } from 'lucide-react';
 import { MediaItem } from '@/lib/types';
 import { CuratedCategoryRow } from '@/lib/seasonal';
 import { SWEDISH_STREAMING_PROVIDERS, filterUpcomingByProviders } from '@/lib/tmdb';
+import { useWatchedMediaIds } from '@/lib/useWatchedMediaIds';
 import UnifiedFilterPanel from './UnifiedFilterPanel';
 import StreamingNewsRow from './StreamingNewsRow';
 import UpcomingShowsSection from './UpcomingShowsSection';
@@ -40,12 +41,14 @@ export default function ShowsPageContent({
     }
     return [];
   });
+  const { watchedKeys, watchedCount } = useWatchedMediaIds();
   const [genreId, setGenreId] = useState<number | null>(null);
   const [minRating, setMinRating] = useState<number | null>(null);
-  const [year, setYear] = useState<number | null>(null);
+  const [year, setYear] = useState<string | null>(null);
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<string>('popularity.desc');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [hideWatched, setHideWatched] = useState(false);
 
   const initialProviderKey = selectedProviderIds.length > 0 ? `shows_${selectedProviderIds.slice().sort().join(',')}` : '';
   const initialCached = initialProviderKey ? getCachedPageSections(initialProviderKey) : null;
@@ -153,7 +156,13 @@ export default function ShowsPageContent({
     (originalLanguage ? 1 : 0) +
     (sortBy !== 'popularity.desc' ? 1 : 0);
 
-  const hasAnyFilterActive = activeFilterCount > 0 || selectedProviderIds.length > 0;
+  const hasAnyFilterActive =
+    activeFilterCount > 0 || selectedProviderIds.length > 0 || hideWatched;
+
+  const filterWatched = (list: MediaItem[]) =>
+    hideWatched
+      ? list.filter((item) => !watchedKeys.has(`${item.media_type}-${item.id}`))
+      : list;
 
   const handleResetAllFilters = () => {
     setSelectedProviderIds([]);
@@ -163,6 +172,7 @@ export default function ShowsPageContent({
     setOriginalLanguage(null);
     setSortBy('popularity.desc');
     setIsFilterOpen(false);
+    setHideWatched(false);
     try {
       sessionStorage.removeItem('bingelog_selected_providers');
     } catch {
@@ -212,6 +222,9 @@ export default function ShowsPageContent({
         onToggleAdvanced={() => setIsFilterOpen((prev) => !prev)}
         hasAnyFilterActive={hasAnyFilterActive}
         onResetAll={handleResetAllFilters}
+        hideWatched={hideWatched}
+        onHideWatchedChange={setHideWatched}
+        watchedCount={watchedCount}
       />
 
       {activeFilterCount === 0 && (
@@ -221,10 +234,12 @@ export default function ShowsPageContent({
             initialItems={initialNewReleases}
             selectedProviderIds={selectedProviderIds}
             defaultMediaType="tv"
+            hideWatched={hideWatched}
+            watchedKeys={watchedKeys}
           />
 
           {/* 3. Horizontal Row: "Populära & trendande serier" (reacts to selected streaming services) */}
-          {filteredPopular.length > 0 && (
+          {filterWatched(filteredPopular).length > 0 && (
             <HorizontalMediaRow
               rowId="shows_popular"
               title={
@@ -239,7 +254,7 @@ export default function ShowsPageContent({
               }
               iconType="sparkles"
               iconColor="text-[#E9A23B]"
-              items={filteredPopular}
+              items={filterWatched(filteredPopular)}
             />
           )}
 
@@ -251,18 +266,22 @@ export default function ShowsPageContent({
 
           {/* 5. Samtliga genre- & kategorisektioner (anpassas dynamiskt till valda streamingtjänster!) */}
           <div className={`space-y-2 transition-opacity duration-200 ${loadingSections ? 'opacity-60' : 'opacity-100'}`}>
-            {filteredCuratedRows.map((row) => (
-              <HorizontalMediaRow
-                key={`show-row-${row.id}`}
-                rowId={`shows_curated_${row.id}`}
-                title={isFilteredByProvider ? `${row.title} • ${providerLabel}` : row.title}
-                description={row.description}
-                badge={row.badge}
-                iconType={row.iconType}
-                iconColor={row.iconColor}
-                items={row.items}
-              />
-            ))}
+            {filteredCuratedRows.map((row) => {
+              const rowItems = filterWatched(row.items);
+              if (rowItems.length === 0) return null;
+              return (
+                <HorizontalMediaRow
+                  key={`show-row-${row.id}`}
+                  rowId={`shows_curated_${row.id}`}
+                  title={isFilteredByProvider ? `${row.title} • ${providerLabel}` : row.title}
+                  description={row.description}
+                  badge={row.badge}
+                  iconType={row.iconType}
+                  iconColor={row.iconColor}
+                  items={rowItems}
+                />
+              );
+            })}
           </div>
         </>
       )}
@@ -287,6 +306,8 @@ export default function ShowsPageContent({
           onExternalOriginalLanguageChange={setOriginalLanguage}
           hideProviderTabs={true}
           hideFilterBar={true}
+          hideWatched={hideWatched}
+          onHideWatchedChange={setHideWatched}
         />
       </div>
     </div>

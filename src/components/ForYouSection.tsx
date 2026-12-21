@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { Sparkles, BookmarkPlus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -12,53 +12,92 @@ import { getCachedForYou, setCachedForYou } from '@/lib/scrollRestoration';
 
 interface ForYouSectionProps {
   selectedProviderIds?: number[];
+  mediaType?: 'all' | 'movie' | 'tv';
+  hideWatched?: boolean;
+  watchedKeys?: Set<string>;
 }
 
-export default function ForYouSection({ selectedProviderIds = [] }: ForYouSectionProps) {
+interface ForYouState {
+  key: string;
+  items: MediaItem[];
+  seedTitles: string[];
+}
+
+export default function ForYouSection({
+  selectedProviderIds = [],
+  mediaType = 'all',
+  hideWatched = false,
+  watchedKeys,
+}: ForYouSectionProps) {
   const { user } = useAuth();
-  const cached = getCachedForYou();
-  const [recommendations, setRecommendations] = useState<MediaItem[]>(() => cached?.items || []);
+  const providersParam = useMemo(
+    () =>
+      selectedProviderIds
+        .slice()
+        .sort((a, b) => a - b)
+        .join(','),
+    [selectedProviderIds]
+  );
+  const cacheKey = `${mediaType}_${providersParam}`;
+  const cached = getCachedForYou(cacheKey);
+
+  const [result, setResult] = useState<ForYouState | null>(() =>
+    cached ? { key: cacheKey, items: cached.items, seedTitles: cached.seedTitles } : null
+  );
   const [, setLoading] = useState(false);
   const [libraryCount, setLibraryCount] = useState<number | null>(() => cached?.libraryCount ?? null);
 
-  const selectedProviderNames = selectedProviderIds
-    .map((id) => SWEDISH_STREAMING_PROVIDERS.find((p) => p.id === id)?.name)
-    .filter(Boolean) as string[];
+  const selectedProviderNames = useMemo(
+    () =>
+      selectedProviderIds
+        .map((id) => SWEDISH_STREAMING_PROVIDERS.find((p) => p.id === id)?.name)
+        .filter(Boolean) as string[],
+    [selectedProviderIds]
+  );
 
   useEffect(() => {
     let isMounted = true;
+    const providerIdsList = providersParam
+      ? providersParam
+          .split(',')
+          .map(Number)
+          .filter((n) => !isNaN(n) && n > 0)
+      : [];
 
     const fetchRecommendations = async () => {
-      if (!user) {
-        if (isMounted) setRecommendations([]);
-        return;
-      }
-
       try {
         const library = await getUserMediaList();
-        if (isMounted) setLibraryCount(library.length);
+        if (!isMounted) return;
+        setLibraryCount(library.length);
 
         if (!library || library.length === 0) {
-          if (isMounted) setRecommendations([]);
+          setResult({ key: cacheKey, items: [], seedTitles: [] });
+          setCachedForYou(cacheKey, { items: [], seedTitles: [], libraryCount: 0 });
           return;
         }
 
-        if (isMounted) setLoading(true);
+        setLoading(true);
         const res = await fetch('/api/recommendations/for-you', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             libraryItems: library,
-            providerIds: selectedProviderIds,
+            providerIds: providerIdsList,
+            mediaType,
           }),
         });
 
         if (res.ok) {
           const data = await res.json();
           if (isMounted) {
-            const items = data.recommendations || [];
-            setRecommendations(items);
-            setCachedForYou({ items, libraryCount: library.length });
+            const items: MediaItem[] = Array.isArray(data.recommendations)
+              ? data.recommendations
+              : [];
+            const seedTitles: string[] = Array.isArray(data.seedTitles)
+              ? data.seedTitles.filter((t: unknown): t is string => typeof t === 'string')
+              : [];
+            setResult({ key: cacheKey, items, seedTitles });
+            setCachedForYou(cacheKey, { items, seedTitles, libraryCount: library.length });
           }
         }
       } catch (err) {
@@ -76,13 +115,23 @@ export default function ForYouSection({ selectedProviderIds = [] }: ForYouSectio
       isMounted = false;
       window.removeEventListener('bingelog_storage_changed', handler);
     };
-  }, [user, selectedProviderIds]);
+  }, [user, mediaType, providersParam, cacheKey]);
 
-  // Only displayed when user is logged in!
-  if (!user) return null;
+  const activeData =
+    result?.key === cacheKey
+      ? result
+      : cached
+      ? { items: cached.items, seedTitles: cached.seedTitles }
+      : { items: [] as MediaItem[], seedTitles: [] as string[] };
 
-  // If user has no items in library yet, show an inviting onboarding card
+  const displayedRecommendations = useMemo(() => {
+    if (!hideWatched || !watchedKeys) return activeData.items;
+    return activeData.items.filter((item) => !watchedKeys.has(`${item.media_type}-${item.id}`));
+  }, [activeData.items, hideWatched, watchedKeys]);
+
+  // If user has no items in library yet, show onboarding card only when signed in
   if (libraryCount === 0) {
+    if (!user) return null;
     return (
       <section className="mb-8 sm:mb-12 relative w-full overflow-hidden">
         <div className="bg-gradient-to-r from-[#171C25] to-[#1E2531] border border-[#2B3443] rounded-3xl p-5 sm:p-7 relative overflow-hidden shadow-xl">
@@ -114,19 +163,30 @@ export default function ForYouSection({ selectedProviderIds = [] }: ForYouSectio
     );
   }
 
-  if (recommendations.length === 0) return null;
+  if (displayedRecommendations.length === 0) return null;
+
+  const baseTitle =
+    mediaType === 'movie'
+      ? 'Filmer för dig'
+      : mediaType === 'tv'
+      ? 'Serier för dig'
+      : 'För dig';
 
   const rowTitle =
     selectedProviderNames.length === 1
-      ? `För dig på ${selectedProviderNames[0]}`
+      ? `${baseTitle} på ${selectedProviderNames[0]}`
       : selectedProviderNames.length > 1
-      ? `För dig på ${selectedProviderNames.join(' & ')}`
-      : 'För dig';
+      ? `${baseTitle} på ${selectedProviderNames.join(' & ')}`
+      : baseTitle;
 
-  const rowDesc =
-    selectedProviderNames.length > 0
-      ? `Personliga rekommendationer på ${selectedProviderNames.join(', ')} baserat på ditt bibliotek`
-      : 'Personliga rekommendationer baserat på filmer och serier i ditt bibliotek';
+  const seedSummary = activeData.seedTitles.join(', ');
+  const rowDesc = seedSummary
+    ? selectedProviderNames.length > 0
+      ? `Baserat på bl.a. ${seedSummary} · på ${selectedProviderNames.join(', ')}`
+      : `Baserat på bl.a. ${seedSummary} i ditt bibliotek`
+    : selectedProviderNames.length > 0
+    ? `Personliga rekommendationer på ${selectedProviderNames.join(', ')} baserat på ditt bibliotek`
+    : 'Personliga rekommendationer baserat på filmer och serier i ditt bibliotek';
 
   return (
     <HorizontalMediaRow
@@ -136,7 +196,7 @@ export default function ForYouSection({ selectedProviderIds = [] }: ForYouSectio
       badge="Skräddarsytt"
       iconType="sparkles"
       iconColor="text-[#E9A23B]"
-      items={recommendations}
+      items={displayedRecommendations}
     />
   );
 }
