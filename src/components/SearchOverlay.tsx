@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Search,
@@ -58,6 +58,12 @@ export default function SearchOverlay({
   const [originalLanguage, setOriginalLanguage] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<string>('popularity.desc');
   const [selectedPersons, setSelectedPersons] = useState<PersonSearchResult[]>([]);
+  const [providerIds, setProviderIds] = useState<number[]>([]);
+
+  const handleClose = useCallback(() => {
+    setShowAdvanced(false);
+    onClose();
+  }, [onClose]);
 
   // Sync state when opened
   useEffect(() => {
@@ -129,13 +135,13 @@ export default function SearchOverlay({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        handleClose();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   const saveRecentSearch = (text: string) => {
     const trimmed = text.trim();
@@ -174,13 +180,13 @@ export default function SearchOverlay({
 
   const handleSelectTitle = (item: MediaItem) => {
     saveRecentSearch(item.title);
-    onClose();
+    handleClose();
     router.push(`/${item.media_type}/${item.id}`);
   };
 
   const handleSelectActor = (actor: PersonSearchResult) => {
     saveRecentSearch(actor.name);
-    onClose();
+    handleClose();
     router.push(`/person/${actor.id}`);
   };
 
@@ -188,7 +194,7 @@ export default function SearchOverlay({
     const q = (searchQueryToUse || query).trim();
     if (!q) return;
     saveRecentSearch(q);
-    onClose();
+    handleClose();
     router.push(`/search?q=${encodeURIComponent(q)}`);
   };
 
@@ -200,13 +206,14 @@ export default function SearchOverlay({
     const params = new URLSearchParams();
     if (query.trim()) params.set('q', query.trim());
     if (selectedPersons.length > 0) params.set('person', selectedPersons.map((p) => p.id).join(','));
+    if (providerIds.length > 0) params.set('providers', providerIds.join(','));
     if (mediaType !== 'all') params.set('type', mediaType);
     if (genreId) params.set('genre', String(genreId));
     if (minRating) params.set('minRating', String(minRating));
     if (year) params.set('year', String(year));
     if (originalLanguage) params.set('lang', originalLanguage);
     if (sortBy !== 'popularity.desc') params.set('sort', sortBy);
-    onClose();
+    handleClose();
     router.push(`/search?${params.toString()}`);
   };
 
@@ -218,10 +225,12 @@ export default function SearchOverlay({
     setOriginalLanguage(null);
     setSortBy('popularity.desc');
     setSelectedPersons([]);
+    setProviderIds([]);
   };
 
   const advancedFilterCount =
     (selectedPersons.length > 0 ? 1 : 0) +
+    (providerIds.length > 0 ? 1 : 0) +
     (mediaType !== 'all' ? 1 : 0) +
     (genreId !== null ? 1 : 0) +
     (minRating !== null ? 1 : 0) +
@@ -235,7 +244,10 @@ export default function SearchOverlay({
   const hasResults = results.titles.length > 0 || results.actors.length > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 backdrop-blur-md md:pt-14 md:px-4 animate-in fade-in duration-200">
+    <div
+      onClick={handleClose}
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 backdrop-blur-md md:pt-14 md:px-4 animate-in fade-in duration-200"
+    >
       {/* Container: Fullscreen on mobile, elevated modal card on tablet/desktop */}
       <div
         className="w-full h-[100dvh] md:h-auto md:max-h-[85vh] md:max-w-2xl bg-[#0F1218] md:bg-[#171C25] md:border md:border-[#2B3443] md:rounded-3xl shadow-2xl flex flex-col overflow-hidden"
@@ -252,7 +264,11 @@ export default function SearchOverlay({
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
-                  handleFullSearch();
+                  if (showAdvanced) {
+                    handleApplyAdvanced();
+                  } else {
+                    handleFullSearch();
+                  }
                 }
               }}
               placeholder="Sök filmer, serier eller skådespelare..."
@@ -276,7 +292,7 @@ export default function SearchOverlay({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="px-3 py-2 rounded-xl text-xs font-semibold text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#1E2531] transition-colors flex-shrink-0 cursor-pointer"
           >
             Avbryt
@@ -317,6 +333,8 @@ export default function SearchOverlay({
                 activeFilterCount={advancedFilterCount}
                 selectedPersons={selectedPersons}
                 onPersonsChange={setSelectedPersons}
+                providerIds={providerIds}
+                onProviderChange={setProviderIds}
               />
 
               <div className="pt-2">

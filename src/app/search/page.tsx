@@ -19,10 +19,12 @@ import {
 import {
   getPersonDetails,
   getPersonCombinedCredits,
-  searchMedia,
+  searchMediaPaginated,
+  enrichItemsWithProviders,
   getImageUrl,
   matchesGenre,
 } from '@/lib/tmdb';
+import { normalizeSwedishProviderId } from '@/lib/streamingServices';
 import { MediaItem, PersonDetails, PersonSearchResult, MediaType } from '@/lib/types';
 import { MOCK_GENRES } from '@/lib/mock-data';
 import MediaCard from '@/components/MediaCard';
@@ -62,6 +64,9 @@ function SearchPageContent() {
 
   const [rawItems, setRawItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   // Sync input query with queryParam
   useEffect(() => {
@@ -208,6 +213,8 @@ function SearchPageContent() {
 
     async function fetchData() {
       setLoading(true);
+      setPage(1);
+      setHasMore(false);
       try {
         if (selectedPersons.length > 0) {
           // Fetch combined credits for each selected person
@@ -217,8 +224,9 @@ function SearchPageContent() {
 
           if (!isMounted) return;
 
+          let combined: MediaItem[];
           if (creditsLists.length === 1) {
-            setRawItems(creditsLists[0]);
+            combined = creditsLists[0];
           } else {
             // Find intersection (titles present in ALL selected persons' credits)
             const firstSet = new Map<string, MediaItem>(
@@ -235,13 +243,22 @@ function SearchPageContent() {
                 }
               }
             }
-            setRawItems(Array.from(firstSet.values()));
+            combined = Array.from(firstSet.values());
           }
+
+          if (providerIds.length > 0) {
+            const enriched = await enrichItemsWithProviders(combined, false, 40);
+            if (isMounted) setRawItems(enriched);
+          } else if (isMounted) {
+            setRawItems(combined);
+          }
+          if (isMounted) setHasMore(false);
         } else if (queryParam.trim()) {
           // Standard text search
-          const results = await searchMedia(queryParam.trim(), true);
+          const { results, totalPages } = await searchMediaPaginated(queryParam.trim(), 1, true);
           if (isMounted) {
             setRawItems(results);
+            setHasMore(1 < totalPages);
           }
         } else if (activeFilterCount > 0) {
           // Discover by filter when no query is present
@@ -260,10 +277,12 @@ function SearchPageContent() {
             const data = await res.json();
             if (isMounted) {
               setRawItems(data.results || []);
+              setHasMore(Boolean(data.hasMore));
             }
           }
         } else {
           setRawItems([]);
+          setHasMore(false);
         }
       } catch (err) {
         console.error('Error fetching search items:', err);
@@ -281,6 +300,70 @@ function SearchPageContent() {
     };
   }, [selectedPersons, queryParam, activeFilterCount, genreId, providerIds, minRating, year, originalLanguage, sortBy, mediaType]);
 
+  // Load more pages for text search or discover mode
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore || selectedPersons.length > 0) return;
+    setLoadingMore(true);
+    const nextPage = page + 1;
+
+    try {
+      if (queryParam.trim()) {
+        const { results: newResults, totalPages } = await searchMediaPaginated(
+          queryParam.trim(),
+          nextPage,
+          true
+        );
+        if (newResults.length > 0) {
+          setRawItems((prev) => {
+            const existingKeys = new Set(prev.map((i) => `${i.media_type}-${i.id}`));
+            const uniqueNew = newResults.filter(
+              (i) => !existingKeys.has(`${i.media_type}-${i.id}`)
+            );
+            return [...prev, ...uniqueNew];
+          });
+          setPage(nextPage);
+        }
+        setHasMore(nextPage < totalPages);
+      } else if (activeFilterCount > 0) {
+        const params = new URLSearchParams();
+        if (mediaType !== 'all') params.set('mediaType', mediaType);
+        if (providerIds.length > 0) params.set('providerIds', providerIds.join(','));
+        if (genreId) params.set('genreId', String(genreId));
+        if (minRating) params.set('minRating', String(minRating));
+        if (year) params.set('year', String(year));
+        if (originalLanguage) params.set('originalLanguage', originalLanguage);
+        if (sortBy) params.set('sortBy', sortBy);
+        params.set('page', String(nextPage));
+
+        const res = await fetch(`/api/discover?${params.toString()}`);
+        if (res.ok) {
+          const data = await res.json();
+          const newResults: MediaItem[] = data.results || [];
+          if (newResults.length > 0) {
+            setRawItems((prev) => {
+              const existingKeys = new Set(prev.map((i) => `${i.media_type}-${i.id}`));
+              const uniqueNew = newResults.filter(
+                (i) => !existingKeys.has(`${i.media_type}-${i.id}`)
+              );
+              return [...prev, ...uniqueNew];
+            });
+            setPage(nextPage);
+            setHasMore(Boolean(data.hasMore));
+          } else {
+            setHasMore(false);
+          }
+        } else {
+          setHasMore(false);
+        }
+      }
+    } catch (err) {
+      console.error('Error loading more search items:', err);
+      setHasMore(false);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   // Apply local filters and sort
   const filteredItems = useMemo(() => {
     return rawItems
@@ -292,6 +375,16 @@ function SearchPageContent() {
         // Genre
         if (genreId && !matchesGenre(item.genre_ids, genreId)) {
           return false;
+        }
+
+        // Streaming providers (local filter only for text search & person modes; discover already filters server-side)
+        if (providerIds.length > 0 && (selectedPersons.length > 0 || queryParam.trim().length > 0)) {
+          const selectedSet = new Set(providerIds.map((id) => normalizeSwedishProviderId(id)));
+          const itemProviders = item.watch_providers || [];
+          const hasMatch = itemProviders.some((p) =>
+            selectedSet.has(normalizeSwedishProviderId(p.provider_id, p.provider_name))
+          );
+          if (!hasMatch) return false;
         }
 
         // Year
@@ -329,10 +422,15 @@ function SearchPageContent() {
           const dateB = b.release_date || b.first_air_date || '0000';
           return dateB.localeCompare(dateA);
         }
+        if (sortBy === 'primary_release_date.asc') {
+          const dateA = a.release_date || a.first_air_date || '9999';
+          const dateB = b.release_date || b.first_air_date || '9999';
+          return dateA.localeCompare(dateB);
+        }
         // Default popularity
         return (b.popularity || 0) - (a.popularity || 0);
       });
-  }, [rawItems, mediaType, genreId, year, minRating, originalLanguage, queryParam, selectedPersons, sortBy]);
+  }, [rawItems, mediaType, genreId, providerIds, year, minRating, originalLanguage, queryParam, selectedPersons, sortBy]);
 
   const movieCount = filteredItems.filter((i) => i.media_type === 'movie').length;
   const tvCount = filteredItems.filter((i) => i.media_type === 'tv').length;
@@ -526,7 +624,11 @@ function SearchPageContent() {
 
             {providerIds.length > 0 && (
               <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#E9A23B]/15 border border-[#E9A23B]/30 text-xs font-bold text-[#E9A23B]">
-                <span>{providerIds.length} streamingtjänster</span>
+                <span>
+                  {providerIds.length === 1
+                    ? '1 streamingtjänst'
+                    : `${providerIds.length} streamingtjänster`}
+                </span>
                 <button
                   type="button"
                   onClick={() => handleProviderChange([])}
@@ -589,30 +691,77 @@ function SearchPageContent() {
                   ? 'Prova att ta bort något filter eller sök på en annan skådespelare.'
                   : 'Skriv in en sökfras eller välj ett filter ovan för att hitta titlar.'}
               </p>
-              {activeFilterCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="inline-flex items-center gap-1.5 mt-5 px-4 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Återställ alla filter</span>
-                </button>
-              ) : (
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-1.5 mt-5 px-4 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-colors"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Utforska trendande</span>
-                </Link>
-              )}
+              <div className="flex flex-wrap items-center justify-center gap-2.5 mt-5">
+                {hasMore && (
+                  <button
+                    type="button"
+                    onClick={handleLoadMore}
+                    disabled={loadingMore}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/60 text-[#ECE9E3] text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E9A23B]" />
+                        <span>Laddar fler...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5 text-[#E9A23B]" />
+                        <span>Ladda fler resultat</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                {activeFilterCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Återställ alla filter</span>
+                  </button>
+                ) : (
+                  <Link
+                    href="/"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Utforska trendande</span>
+                  </Link>
+                )}
+              </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 md:gap-5">
-              {filteredItems.map((item) => (
-                <MediaCard key={`${item.media_type}-${item.id}`} item={item} />
-              ))}
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4 md:gap-5">
+                {filteredItems.map((item) => (
+                  <MediaCard key={`${item.media_type}-${item.id}`} item={item} />
+                ))}
+              </div>
+
+              {hasMore && (
+                <div className="text-center pt-2">
+                  <button
+                    type="button"
+                    onClick={handleLoadMore}
+                    disabled={loadingMore}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/60 text-xs sm:text-sm font-bold text-[#ECE9E3] shadow-lg transition-all active:scale-95 cursor-pointer disabled:opacity-50"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-[#E9A23B]" />
+                        <span>Laddar fler titlar...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4 text-[#E9A23B]" />
+                        <span>Ladda fler titlar</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

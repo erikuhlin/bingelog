@@ -257,151 +257,155 @@ export default function MoviesPageContent({
       />
 
       {/* When in Theatrical mode: Highlight bio films directly */}
-      {isTheatricalMode && (
+      {activeFilterCount === 0 && (
         <>
-          {theatricalMovies.length > 0 && (
-            <HorizontalMediaRow
-              rowId="movies_theatrical"
-              title="Bioaktuella filmer just nu"
-              description="Filmer som visas på biografer i Sverige just nu"
-              badge="På bio"
-              iconType="film"
-              iconColor="text-[#E9A23B]"
-              items={theatricalMovies}
-            />
-          )}
-        </>
-      )}
-
-      {/* When in Rent/Buy mode: Highlight digital rent & buy directly */}
-      {isRentBuyMode && (
-        <>
-          {filteredRentBuy.length > 0 && (
-            <HorizontalMediaRow
-              rowId="movies_rent_buy"
-              title={isFilteredByProvider ? `Hyr & köp på ${providerLabel}` : 'Nytt att hyra & köpa digitalt'}
-              description={
-                isFilteredByProvider
-                  ? `Nya filmer tillgängliga att hyra eller köpa på ${selectedProviderNames.join(', ')}`
-                  : 'Nya filmer tillgängliga att hyra eller köpa på Apple TV, Prime Video, Viaplay m.fl.'
-              }
-              badge="Hyr & Köp"
-              iconType="film"
-              iconColor="text-sky-400"
-              items={filteredRentBuy}
-            />
-          )}
-        </>
-      )}
-
-      {/* When in All or Streaming mode: Show regular streaming rows */}
-      {!isTheatricalMode && !isRentBuyMode && (
-        <>
-          {/* 2. Top Horizontal Row: "Nya filmer på streaming" */}
-          <StreamingNewsRow
-            initialItems={initialNewReleases}
-            selectedProviderIds={selectedProviderIds}
-            defaultMediaType="movie"
-          />
-
-          {/* 3. Horizontal Row: "Populära filmer" */}
-          {filteredPopular.length > 0 && (
-            <HorizontalMediaRow
-              rowId="movies_popular"
-              title={
-                isFilteredByProvider
-                  ? `Populära filmer på ${providerLabel}`
-                  : 'Populära filmer just nu'
-              }
-              description={
-                isFilteredByProvider
-                  ? `De mest streamade och populära filmerna just nu på ${selectedProviderNames.join(', ')}`
-                  : 'Filmerna som flest tittar på just nu i Sverige'
-              }
-              iconType="sparkles"
-              iconColor="text-[#E9A23B]"
-              items={filteredPopular}
-            />
+          {isTheatricalMode && (
+            <>
+              {theatricalMovies.length > 0 && (
+                <HorizontalMediaRow
+                  rowId="movies_theatrical"
+                  title="Bioaktuella filmer just nu"
+                  description="Filmer som visas på biografer i Sverige just nu"
+                  badge="På bio"
+                  iconType="film"
+                  iconColor="text-[#E9A23B]"
+                  items={theatricalMovies}
+                />
+              )}
+            </>
           )}
 
-          {/* 4. Horizontal Row: "Bioaktuella filmer" - Visas endast om ej filtrerat på abonnemangstjänst och läget är Alla */}
-          {!isStreamingOnly && theatricalMovies.length > 0 && (
-            <HorizontalMediaRow
-              rowId="movies_theatrical"
-              title="Bioaktuella filmer just nu"
-              description="Filmer som visas på biografer i Sverige just nu"
-              badge="På bio"
-              iconType="film"
-              iconColor="text-[#E9A23B]"
-              items={theatricalMovies}
-            />
+          {/* When in Rent/Buy mode: Highlight digital rent & buy directly */}
+          {isRentBuyMode && (
+            <>
+              {filteredRentBuy.length > 0 && (
+                <HorizontalMediaRow
+                  rowId="movies_rent_buy"
+                  title={isFilteredByProvider ? `Hyr & köp på ${providerLabel}` : 'Nytt att hyra & köpa digitalt'}
+                  description={
+                    isFilteredByProvider
+                      ? `Nya filmer tillgängliga att hyra eller köpa på ${selectedProviderNames.join(', ')}`
+                      : 'Nya filmer tillgängliga att hyra eller köpa på Apple TV, Prime Video, Viaplay m.fl.'
+                  }
+                  badge="Hyr & Köp"
+                  iconType="film"
+                  iconColor="text-sky-400"
+                  items={filteredRentBuy}
+                />
+              )}
+            </>
           )}
 
-          {/* 5. Horizontal Row: "Nytt att hyra & köpa" */}
-          {!isStreamingOnly && filteredRentBuy.length > 0 && (
-            <HorizontalMediaRow
-              rowId="movies_rent_buy"
-              title={
-                isFilteredByProvider
-                  ? `Hyr & köp på ${providerLabel}`
-                  : 'Nytt att hyra & köpa digitalt'
-              }
-              description={
-                isFilteredByProvider
-                  ? `Nya filmer tillgängliga att hyra eller köpa på ${selectedProviderNames.join(', ')}`
-                  : 'Nya biofilmer som nu finns att hyra eller köpa på Apple TV, Prime Video, Viaplay, SF Anytime m.fl.'
-              }
-              badge="Hyr & Köp"
-              iconType="film"
-              iconColor="text-sky-400"
-              items={filteredRentBuy}
-            />
-          )}
-
-          {/* 6. Kommande filmer */}
-          {activeUpcomingMovies.length > 0 && (
-            <HorizontalMediaRow
-              rowId="movies_upcoming"
-              title={
-                isFilteredByProvider
-                  ? `Kommande filmer på ${providerLabel}`
-                  : 'Kommande filmer'
-              }
-              description={
-                isFilteredByProvider
-                  ? `Kommande filmer på ${selectedProviderNames.join(', ')}`
-                  : 'Biopremiärer och filmer som släpps snart'
-              }
-              iconType="calendar"
-              iconColor="text-[#E9A23B]"
-              items={activeUpcomingMovies}
-              moreLink={{
-                href: '/upcoming?tab=movies',
-                label: 'Visa alla kommande',
-              }}
-            />
-          )}
-
-          {/* 7. Samtliga genre- & kategorisektioner */}
-          <div className={`space-y-2 transition-opacity duration-200 ${loadingSections ? 'opacity-60' : 'opacity-100'}`}>
-            {filteredCuratedRows.map((row) => (
-              <HorizontalMediaRow
-                key={`movie-row-${row.id}`}
-                rowId={`movies_curated_${row.id}`}
-                title={isFilteredByProvider ? `${row.title} • ${providerLabel}` : row.title}
-                description={row.description}
-                badge={row.badge}
-                iconType={row.iconType}
-                iconColor={row.iconColor}
-                items={row.items}
+          {/* When in All or Streaming mode: Show regular streaming rows */}
+          {!isTheatricalMode && !isRentBuyMode && (
+            <>
+              {/* 2. Top Horizontal Row: "Nya filmer på streaming" */}
+              <StreamingNewsRow
+                initialItems={initialNewReleases}
+                selectedProviderIds={selectedProviderIds}
+                defaultMediaType="movie"
               />
-            ))}
-          </div>
+
+              {/* 3. Horizontal Row: "Populära filmer" */}
+              {filteredPopular.length > 0 && (
+                <HorizontalMediaRow
+                  rowId="movies_popular"
+                  title={
+                    isFilteredByProvider
+                      ? `Populära filmer på ${providerLabel}`
+                      : 'Populära filmer just nu'
+                  }
+                  description={
+                    isFilteredByProvider
+                      ? `De mest streamade och populära filmerna just nu på ${selectedProviderNames.join(', ')}`
+                      : 'Filmerna som flest tittar på just nu i Sverige'
+                  }
+                  iconType="sparkles"
+                  iconColor="text-[#E9A23B]"
+                  items={filteredPopular}
+                />
+              )}
+
+              {/* 4. Horizontal Row: "Bioaktuella filmer" - Visas endast om ej filtrerat på abonnemangstjänst och läget är Alla */}
+              {!isStreamingOnly && theatricalMovies.length > 0 && (
+                <HorizontalMediaRow
+                  rowId="movies_theatrical"
+                  title="Bioaktuella filmer just nu"
+                  description="Filmer som visas på biografer i Sverige just nu"
+                  badge="På bio"
+                  iconType="film"
+                  iconColor="text-[#E9A23B]"
+                  items={theatricalMovies}
+                />
+              )}
+
+              {/* 5. Horizontal Row: "Nytt att hyra & köpa" */}
+              {!isStreamingOnly && filteredRentBuy.length > 0 && (
+                <HorizontalMediaRow
+                  rowId="movies_rent_buy"
+                  title={
+                    isFilteredByProvider
+                      ? `Hyr & köp på ${providerLabel}`
+                      : 'Nytt att hyra & köpa digitalt'
+                  }
+                  description={
+                    isFilteredByProvider
+                      ? `Nya filmer tillgängliga att hyra eller köpa på ${selectedProviderNames.join(', ')}`
+                      : 'Nya biofilmer som nu finns att hyra eller köpa på Apple TV, Prime Video, Viaplay, SF Anytime m.fl.'
+                  }
+                  badge="Hyr & Köp"
+                  iconType="film"
+                  iconColor="text-sky-400"
+                  items={filteredRentBuy}
+                />
+              )}
+
+              {/* 6. Kommande filmer */}
+              {activeUpcomingMovies.length > 0 && (
+                <HorizontalMediaRow
+                  rowId="movies_upcoming"
+                  title={
+                    isFilteredByProvider
+                      ? `Kommande filmer på ${providerLabel}`
+                      : 'Kommande filmer'
+                  }
+                  description={
+                    isFilteredByProvider
+                      ? `Kommande filmer på ${selectedProviderNames.join(', ')}`
+                      : 'Biopremiärer och filmer som släpps snart'
+                  }
+                  iconType="calendar"
+                  iconColor="text-[#E9A23B]"
+                  items={activeUpcomingMovies}
+                  moreLink={{
+                    href: '/upcoming?tab=movies',
+                    label: 'Visa alla kommande',
+                  }}
+                />
+              )}
+
+              {/* 7. Samtliga genre- & kategorisektioner */}
+              <div className={`space-y-2 transition-opacity duration-200 ${loadingSections ? 'opacity-60' : 'opacity-100'}`}>
+                {filteredCuratedRows.map((row) => (
+                  <HorizontalMediaRow
+                    key={`movie-row-${row.id}`}
+                    rowId={`movies_curated_${row.id}`}
+                    title={isFilteredByProvider ? `${row.title} • ${providerLabel}` : row.title}
+                    description={row.description}
+                    badge={row.badge}
+                    iconType={row.iconType}
+                    iconColor={row.iconColor}
+                    items={row.items}
+                  />
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
 
       {/* 8. Utforska hela filmkatalogen synkad med toppfiltren */}
-      <div className="pt-6 border-t border-[#2B3443] space-y-4">
+      <div className={activeFilterCount > 0 ? 'space-y-4' : 'pt-6 border-t border-[#2B3443] space-y-4'}>
         <ExploreFeed
           initialTrending={popularMovies}
           defaultMediaType="movie"

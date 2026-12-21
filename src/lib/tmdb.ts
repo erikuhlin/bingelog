@@ -894,13 +894,22 @@ export async function discoverMedia(filters: import('./types').DiscoverFilters):
     .filter((t) => !isExcludedTvShow(t.genre_ids))
     .map((t) => normalizeMediaItem({ ...t, media_type: 'tv' }));
 
-  const merged = newReleasesOnly
-    ? [...movies, ...tvs].sort((a, b) => {
-        const dateA = a.release_date || a.first_air_date || '';
-        const dateB = b.release_date || b.first_air_date || '';
-        return dateB.localeCompare(dateA);
-      })
-    : [...movies, ...tvs].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+  const merged = [...movies, ...tvs].sort((a, b) => {
+    if (newReleasesOnly || sortBy === 'primary_release_date.desc') {
+      const dateA = a.release_date || a.first_air_date || '0000';
+      const dateB = b.release_date || b.first_air_date || '0000';
+      return dateB.localeCompare(dateA);
+    }
+    if (sortBy === 'primary_release_date.asc') {
+      const dateA = a.release_date || a.first_air_date || '9999';
+      const dateB = b.release_date || b.first_air_date || '9999';
+      return dateA.localeCompare(dateB);
+    }
+    if (sortBy === 'vote_average.desc') {
+      return (b.vote_average || 0) - (a.vote_average || 0);
+    }
+    return (b.popularity || 0) - (a.popularity || 0);
+  });
 
   return finalizeResults(merged.slice(0, 24));
 }
@@ -924,6 +933,41 @@ export async function searchMedia(query: string, enrich = false): Promise<MediaI
       (item.original_title && item.original_title.toLowerCase().includes(lowerQuery)) ||
       item.overview.toLowerCase().includes(lowerQuery)
   );
+}
+
+export async function searchMediaPaginated(
+  query: string,
+  page = 1,
+  enrich = false
+): Promise<{ results: MediaItem[]; totalPages: number }> {
+  const trimmed = query.trim();
+  if (!trimmed) return { results: [], totalPages: 0 };
+
+  const data = await tmdbFetch<{
+    results: Array<{ media_type?: string } & Record<string, unknown>>;
+    total_pages?: number;
+  }>('/search/multi', { query: trimmed, page });
+
+  if (data?.results) {
+    const list = data.results
+      .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
+      .map(normalizeMediaItem);
+    const results = enrich ? await enrichItemsWithProviders(list) : list;
+    return { results, totalPages: data.total_pages || 1 };
+  }
+
+  if (page === 1) {
+    const lowerQuery = trimmed.toLowerCase();
+    const fallback = MOCK_TRENDING.filter(
+      (item) =>
+        item.title.toLowerCase().includes(lowerQuery) ||
+        (item.original_title && item.original_title.toLowerCase().includes(lowerQuery)) ||
+        item.overview.toLowerCase().includes(lowerQuery)
+    );
+    return { results: fallback, totalPages: 1 };
+  }
+
+  return { results: [], totalPages: 1 };
 }
 
 export async function searchMultiLive(query: string): Promise<LiveSearchResults> {

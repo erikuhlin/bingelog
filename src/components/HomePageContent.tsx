@@ -285,7 +285,7 @@ export default function HomePageContent({
       />
 
       {/* Mode-specific or Full Feed Sections */}
-      {isTheatricalMode ? (
+      {activeFilterCount === 0 && (isTheatricalMode ? (
         /* Theatrical mode only */
         <div className="space-y-8 sm:space-y-10">
           {theatricalMovies.length > 0 && (
@@ -434,10 +434,10 @@ export default function HomePageContent({
             ))}
           </div>
         </div>
-      )}
+      ))}
 
       {/* 11. Utforska hela katalogen längst ner */}
-      <div className="pt-8 sm:pt-10 mt-8 sm:mt-10 border-t border-[#2B3443]">
+      <div className={activeFilterCount > 0 ? '' : 'pt-8 sm:pt-10 mt-8 sm:mt-10 border-t border-[#2B3443]'}>
         <ExploreFeed
           initialTrending={popularCombined}
           defaultMediaType="all"

@@ -214,57 +214,61 @@ export default function ShowsPageContent({
         onResetAll={handleResetAllFilters}
       />
 
-      {/* 2. Top Horizontal Row: "Nya serier & säsonger på streaming" */}
-      <StreamingNewsRow
-        initialItems={initialNewReleases}
-        selectedProviderIds={selectedProviderIds}
-        defaultMediaType="tv"
-      />
+      {activeFilterCount === 0 && (
+        <>
+          {/* 2. Top Horizontal Row: "Nya serier & säsonger på streaming" */}
+          <StreamingNewsRow
+            initialItems={initialNewReleases}
+            selectedProviderIds={selectedProviderIds}
+            defaultMediaType="tv"
+          />
 
-      {/* 3. Horizontal Row: "Populära & trendande serier" (reacts to selected streaming services) */}
-      {filteredPopular.length > 0 && (
-        <HorizontalMediaRow
-          rowId="shows_popular"
-          title={
-            isFilteredByProvider
-              ? `Populärt & trendar på ${providerLabel}`
-              : 'Populära & trendande serier'
-          }
-          description={
-            isFilteredByProvider
-              ? `De mest streamade och omtalade serierna just nu på ${selectedProviderNames.join(', ')}`
-              : 'Serierna som flest tittar på och pratar om just nu'
-          }
-          iconType="sparkles"
-          iconColor="text-[#E9A23B]"
-          items={filteredPopular}
-        />
+          {/* 3. Horizontal Row: "Populära & trendande serier" (reacts to selected streaming services) */}
+          {filteredPopular.length > 0 && (
+            <HorizontalMediaRow
+              rowId="shows_popular"
+              title={
+                isFilteredByProvider
+                  ? `Populärt & trendar på ${providerLabel}`
+                  : 'Populära & trendande serier'
+              }
+              description={
+                isFilteredByProvider
+                  ? `De mest streamade och omtalade serierna just nu på ${selectedProviderNames.join(', ')}`
+                  : 'Serierna som flest tittar på och pratar om just nu'
+              }
+              iconType="sparkles"
+              iconColor="text-[#E9A23B]"
+              items={filteredPopular}
+            />
+          )}
+
+          {/* 4. Kommande serier & nya säsonger (filtreras efter valda tjänster) */}
+          <UpcomingShowsSection
+            upcomingSeasons={activeUpcomingSeasons}
+            upcomingNewShows={activeUpcomingNewShows}
+          />
+
+          {/* 5. Samtliga genre- & kategorisektioner (anpassas dynamiskt till valda streamingtjänster!) */}
+          <div className={`space-y-2 transition-opacity duration-200 ${loadingSections ? 'opacity-60' : 'opacity-100'}`}>
+            {filteredCuratedRows.map((row) => (
+              <HorizontalMediaRow
+                key={`show-row-${row.id}`}
+                rowId={`shows_curated_${row.id}`}
+                title={isFilteredByProvider ? `${row.title} • ${providerLabel}` : row.title}
+                description={row.description}
+                badge={row.badge}
+                iconType={row.iconType}
+                iconColor={row.iconColor}
+                items={row.items}
+              />
+            ))}
+          </div>
+        </>
       )}
 
-      {/* 4. Kommande serier & nya säsonger (filtreras efter valda tjänster) */}
-      <UpcomingShowsSection
-        upcomingSeasons={activeUpcomingSeasons}
-        upcomingNewShows={activeUpcomingNewShows}
-      />
-
-      {/* 5. Samtliga genre- & kategorisektioner (anpassas dynamiskt till valda streamingtjänster!) */}
-      <div className={`space-y-2 transition-opacity duration-200 ${loadingSections ? 'opacity-60' : 'opacity-100'}`}>
-        {filteredCuratedRows.map((row) => (
-          <HorizontalMediaRow
-            key={`show-row-${row.id}`}
-            rowId={`shows_curated_${row.id}`}
-            title={isFilteredByProvider ? `${row.title} • ${providerLabel}` : row.title}
-            description={row.description}
-            badge={row.badge}
-            iconType={row.iconType}
-            iconColor={row.iconColor}
-            items={row.items}
-          />
-        ))}
-      </div>
-
       {/* 6. Main Series Catalog synced with top streaming selector & filters */}
-      <div className="pt-4 border-t border-[#2B3443]">
+      <div className={activeFilterCount > 0 ? '' : 'pt-4 border-t border-[#2B3443]'}>
         <ExploreFeed
           initialTrending={popularShows}
           defaultMediaType="tv"

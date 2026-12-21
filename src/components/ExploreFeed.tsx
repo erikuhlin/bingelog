@@ -23,6 +23,7 @@ import StatusSelector from './StatusSelector';
 import ProviderFilterTabs from './ProviderFilterTabs';
 import AdvancedFilterBar from './AdvancedFilterBar';
 import { SWEDISH_STREAMING_PROVIDERS } from '@/lib/tmdb';
+import { MOCK_GENRES } from '@/lib/mock-data';
 
 interface ExploreFeedProps {
   initialTrending: MediaItem[];
@@ -383,18 +384,50 @@ export default function ExploreFeed({
         ? 'Populära serier'
         : 'Populärt';
 
+    const providerSuffix =
+      selectedProviderNames.length === 1
+        ? selectedProviderNames[0]
+        : selectedProviderNames.length === 2
+        ? `${selectedProviderNames[0]} & ${selectedProviderNames[1]}`
+        : selectedProviderNames.length > 2
+        ? `${selectedProviderNames.slice(0, 2).join(', ')} +${selectedProviderNames.length - 2}`
+        : '';
+
+    const hasAdvancedFilter = Boolean(
+      genreId || minRating || year || originalLanguage || sortBy !== 'popularity.desc'
+    );
+
+    if (hasAdvancedFilter) {
+      const genreName = genreId ? MOCK_GENRES.find((g) => g.id === genreId)?.name : null;
+      const baseLabel = genreName
+        ? `${genreName}${mediaType === 'movie' ? ' – filmer' : mediaType === 'tv' ? ' – serier' : ''}`
+        : `Filtrerade ${typeLabel}`;
+
+      if (monetizationType === 'theatrical') {
+        return `${baseLabel} på bio`;
+      }
+      if (monetizationType === 'rent_buy') {
+        return providerSuffix
+          ? `${baseLabel} (hyr & köp på ${providerSuffix})`
+          : `${baseLabel} att hyra & köpa`;
+      }
+      if (providerSuffix) {
+        return `${baseLabel} på ${providerSuffix}`;
+      }
+      return baseLabel;
+    }
+
     if (monetizationType === 'theatrical') {
       return 'Bioaktuella filmer i Sverige';
     }
     if (monetizationType === 'rent_buy') {
-      return 'Filmer att hyra & köpa digitalt';
+      return providerSuffix
+        ? `Filmer att hyra & köpa på ${providerSuffix}`
+        : 'Filmer att hyra & köpa digitalt';
     }
 
-    if (selectedProviderNames.length === 1) {
-      return `${typePrefix} på ${selectedProviderNames[0]}`;
-    }
-    if (selectedProviderNames.length > 1) {
-      return `${typePrefix} på ${selectedProviderNames.join(' & ')}`;
+    if (providerSuffix) {
+      return `${typePrefix} på ${providerSuffix}`;
     }
     if (monetizationType === 'flatrate') {
       return 'Populära filmer på streaming';

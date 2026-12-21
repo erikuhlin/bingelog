@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Film, Tv, RotateCcw, User, Search, X, Loader2 } from 'lucide-react';
+import { Film, Tv, RotateCcw, User, Search, X, Loader2, Check } from 'lucide-react';
 import { MOCK_GENRES } from '@/lib/mock-data';
 import { MediaType, PersonSearchResult } from '@/lib/types';
 import { searchMultiLive, getImageUrl, SWEDISH_STREAMING_PROVIDERS } from '@/lib/tmdb';
+import { useUserProviders } from '@/context/UserProvidersContext';
 
 interface AdvancedFilterBarProps {
   mediaType: 'all' | MediaType;
@@ -67,6 +68,14 @@ export default function AdvancedFilterBar({
   hideMediaType = false,
   embedded = false,
 }: AdvancedFilterBarProps) {
+  const { activeProviderIds, isLoaded: providersLoaded } = useUserProviders();
+  const activeProviderSet = new Set(activeProviderIds);
+  const isMyServicesSelected =
+    providersLoaded &&
+    activeProviderIds.length > 0 &&
+    providerIds.length === activeProviderSet.size &&
+    providerIds.every((id) => activeProviderSet.has(id));
+
   const [personQuery, setPersonQuery] = useState('');
   const [personResults, setPersonResults] = useState<PersonSearchResult[]>([]);
   const [isSearchingPerson, setIsSearchingPerson] = useState(false);
@@ -408,10 +417,39 @@ export default function AdvancedFilterBar({
 
         {/* Streamingtjänster (om callback är tillhandahållen) */}
         {onProviderChange && (
-          <div className="md:col-span-2 lg:col-span-3 pt-2 border-t border-[#2B3443]/60">
-            <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
-              Streamingtjänster i Sverige
-            </label>
+          <div className="col-span-full pt-3 border-t border-[#2B3443]/60">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label className="text-[11px] font-semibold text-[#8D97A8]">
+                Streamingtjänster i Sverige
+              </label>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                {providersLoaded && activeProviderIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onProviderChange(isMyServicesSelected ? [] : activeProviderIds)
+                    }
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer active:scale-95 ${
+                      isMyServicesSelected
+                        ? 'bg-[#6FA98A] text-[#0F1218] border-[#6FA98A] shadow-sm shadow-[#6FA98A]/20'
+                        : 'bg-[#6FA98A]/10 text-[#6FA98A] border-[#6FA98A]/35 hover:bg-[#6FA98A]/20'
+                    }`}
+                  >
+                    <Check className="w-3 h-3 stroke-[2.5]" />
+                    <span>Mina tjänster ({activeProviderIds.length})</span>
+                  </button>
+                )}
+                {providerIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onProviderChange([])}
+                    className="px-2 py-1 rounded-full text-[11px] font-semibold text-[#8D97A8] hover:text-[#ECE9E3] bg-[#0F1218] hover:bg-[#1E2531] border border-[#2B3443] transition-colors cursor-pointer"
+                  >
+                    Alla
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {SWEDISH_STREAMING_PROVIDERS.map((p) => {
                 const isSelected = providerIds.includes(p.id);
