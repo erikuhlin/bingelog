@@ -1,16 +1,15 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Tv, RotateCcw, Loader2, SlidersHorizontal } from 'lucide-react';
+import { Tv } from 'lucide-react';
 import { MediaItem } from '@/lib/types';
 import { CuratedCategoryRow } from '@/lib/seasonal';
 import { SWEDISH_STREAMING_PROVIDERS, filterUpcomingByProviders } from '@/lib/tmdb';
-import ProviderFilterTabs from './ProviderFilterTabs';
+import UnifiedFilterPanel from './UnifiedFilterPanel';
 import StreamingNewsRow from './StreamingNewsRow';
 import UpcomingShowsSection from './UpcomingShowsSection';
 import HorizontalMediaRow from './HorizontalMediaRow';
 import ExploreFeed from './ExploreFeed';
-import AdvancedFilterBar from './AdvancedFilterBar';
 import { getCachedPageSections, setCachedPageSections } from '@/lib/scrollRestoration';
 
 interface ShowsPageContentProps {
@@ -184,90 +183,36 @@ export default function ShowsPageContent({
         </p>
       </div>
 
-      {/* 1. Top Unified Filter Card (Controls all series sections and catalog) */}
-      <div className="p-3.5 sm:p-5 rounded-3xl bg-[#171C25]/85 border border-[#2B3443] space-y-3.5 shadow-lg backdrop-blur-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <Tv className="w-4 h-4 text-[#E9A23B] flex-shrink-0" />
-            <span className="text-xs sm:text-sm font-bold text-[#ECE9E3] tracking-tight">
-              Filtrera sidan efter dina streamingtjänster
-            </span>
-            {selectedProviderNames.length > 0 ? (
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#E9A23B]/15 border border-[#E9A23B]/40 text-[#E9A23B] flex items-center gap-1.5">
-                {loadingSections && <Loader2 className="w-3 h-3 animate-spin" />}
-                <span>Visar: {selectedProviderNames.join(', ')}</span>
-              </span>
-            ) : (
-              <span className="text-xs text-[#8D97A8] hidden sm:inline">
-                • Visar nyheter, kommande och alla genrer från samtliga tjänster
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                isFilterOpen || activeFilterCount > 0
-                  ? 'bg-[#1E2531] text-[#ECE9E3] border-[#E9A23B]/60 shadow-sm'
-                  : 'bg-[#0F1218] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#E9A23B]" />
-              <span>Fler filter</span>
-              {activeFilterCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-[#E9A23B] text-[#0F1218] text-[10px] font-black flex items-center justify-center">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            {hasAnyFilterActive && (
-              <button
-                type="button"
-                onClick={handleResetAllFilters}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#1E2531] hover:bg-[#2B3443] text-xs font-semibold text-[#8D97A8] hover:text-[#E9A23B] transition-colors flex-shrink-0 cursor-pointer"
-                title="Återställ alla filter"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Återställ</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <ProviderFilterTabs
-          selectedProviderIds={selectedProviderIds}
-          onSelectProvider={handleSelectProviders}
-        />
-
-        {/* Expandable Advanced Filter Bar */}
-        {isFilterOpen && (
-          <AdvancedFilterBar
-            mediaType="tv"
-            onMediaTypeChange={() => {}}
-            genreId={genreId}
-            onGenreChange={setGenreId}
-            minRating={minRating}
-            onMinRatingChange={setMinRating}
-            year={year}
-            onYearChange={setYear}
-            originalLanguage={originalLanguage}
-            onOriginalLanguageChange={setOriginalLanguage}
-            sortBy={sortBy}
-            onSortChange={setSortBy}
-            onReset={() => {
-              setGenreId(null);
-              setMinRating(null);
-              setYear(null);
-              setOriginalLanguage(null);
-              setSortBy('popularity.desc');
-            }}
-            activeFilterCount={activeFilterCount}
-          />
-        )}
-      </div>
+      {/* 1. Top Unified Filter Card (Collapsible by default for compact mobile UX) */}
+      <UnifiedFilterPanel
+        selectedProviderIds={selectedProviderIds}
+        onSelectProviders={handleSelectProviders}
+        streamingSectionLabel="Streamingtjänster"
+        loadingSections={loadingSections}
+        mediaType="tv"
+        genreId={genreId}
+        onGenreChange={setGenreId}
+        minRating={minRating}
+        onMinRatingChange={setMinRating}
+        year={year}
+        onYearChange={setYear}
+        originalLanguage={originalLanguage}
+        onOriginalLanguageChange={setOriginalLanguage}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
+        onResetAdvanced={() => {
+          setGenreId(null);
+          setMinRating(null);
+          setYear(null);
+          setOriginalLanguage(null);
+          setSortBy('popularity.desc');
+        }}
+        activeFilterCount={activeFilterCount}
+        isAdvancedOpen={isFilterOpen}
+        onToggleAdvanced={() => setIsFilterOpen((prev) => !prev)}
+        hasAnyFilterActive={hasAnyFilterActive}
+        onResetAll={handleResetAllFilters}
+      />
 
       {/* 2. Top Horizontal Row: "Nya serier & säsonger på streaming" */}
       <StreamingNewsRow

@@ -7,18 +7,14 @@ import {
   Ticket,
   ShoppingBag,
   Sparkles,
-  RotateCcw,
-  Loader2,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { MediaItem, MovieMonetizationFilter } from '@/lib/types';
 import { CuratedCategoryRow } from '@/lib/seasonal';
 import { SWEDISH_STREAMING_PROVIDERS, filterUpcomingByProviders } from '@/lib/tmdb';
-import ProviderFilterTabs from './ProviderFilterTabs';
+import UnifiedFilterPanel, { FilterModeTab } from './UnifiedFilterPanel';
 import StreamingNewsRow from './StreamingNewsRow';
 import HorizontalMediaRow from './HorizontalMediaRow';
 import ExploreFeed from './ExploreFeed';
-import AdvancedFilterBar from './AdvancedFilterBar';
 import { getCachedPageSections, setCachedPageSections } from '@/lib/scrollRestoration';
 
 interface MoviesPageContentProps {
@@ -188,6 +184,26 @@ export default function MoviesPageContent({
   const isRentBuyMode = catalogMonetization === 'rent_buy';
   const isStreamingOnly = catalogMonetization === 'flatrate' || isFilteredByProvider;
 
+  const movieModeTabs: FilterModeTab[] = useMemo(() => {
+    const tabs: FilterModeTab[] = [
+      { value: 'all', label: 'Alla filmer', icon: <Sparkles className="w-3.5 h-3.5" /> },
+      { value: 'flatrate', label: 'Streama', icon: <Tv className="w-3.5 h-3.5" /> },
+    ];
+    if (!isFilteredByProvider) {
+      tabs.push({
+        value: 'theatrical',
+        label: 'Bioaktuella',
+        icon: <Ticket className="w-3.5 h-3.5" />,
+      });
+    }
+    tabs.push({
+      value: 'rent_buy',
+      label: 'Hyr & Köp',
+      icon: <ShoppingBag className="w-3.5 h-3.5" />,
+    });
+    return tabs;
+  }, [isFilteredByProvider]);
+
   return (
     <div className="space-y-8 sm:space-y-10 w-full max-w-full overflow-hidden">
       {/* Page Header */}
@@ -201,160 +217,44 @@ export default function MoviesPageContent({
         </p>
       </div>
 
-      {/* 1. Unified Filter Control Card (All types of filtering gathered in one place) */}
-      <div className="p-3.5 sm:p-5 rounded-3xl bg-[#171C25]/85 border border-[#2B3443] space-y-3.5 shadow-lg backdrop-blur-sm">
-        {/* Row 1: Mode/Availability Tabs (Alla / Streama / Bioaktuella / Hyr & Köp) + More Filters & Reset */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 p-1 bg-[#0F1218] rounded-2xl border border-[#2B3443] overflow-x-auto max-w-full">
-            <button
-              type="button"
-              onClick={() => setCatalogMonetization('all')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                catalogMonetization === 'all'
-                  ? 'bg-[#E9A23B] text-[#0F1218] shadow-sm'
-                  : 'text-[#8D97A8] hover:text-[#ECE9E3]'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Alla filmer</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCatalogMonetization('flatrate')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                catalogMonetization === 'flatrate'
-                  ? 'bg-[#E9A23B] text-[#0F1218] shadow-sm'
-                  : 'text-[#8D97A8] hover:text-[#ECE9E3]'
-              }`}
-            >
-              <Tv className="w-3.5 h-3.5" />
-              <span>Streama</span>
-            </button>
-            {!isFilteredByProvider && (
-              <button
-                type="button"
-                onClick={() => setCatalogMonetization('theatrical')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  catalogMonetization === 'theatrical'
-                    ? 'bg-[#E9A23B] text-[#0F1218] shadow-sm'
-                    : 'text-[#8D97A8] hover:text-[#ECE9E3]'
-                }`}
-              >
-                <Ticket className="w-3.5 h-3.5" />
-                <span>Bioaktuella</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setCatalogMonetization('rent_buy')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                catalogMonetization === 'rent_buy'
-                  ? 'bg-[#E9A23B] text-[#0F1218] shadow-sm'
-                  : 'text-[#8D97A8] hover:text-[#ECE9E3]'
-              }`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Hyr & Köp</span>
-            </button>
-          </div>
-
-          {/* Right Action buttons: Fler filter toggle + Reset */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsFilterOpen(!isFilterOpen)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                isFilterOpen || activeFilterCount > 0
-                  ? 'bg-[#1E2531] text-[#ECE9E3] border-[#E9A23B]/60 shadow-sm'
-                  : 'bg-[#0F1218] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#E9A23B]" />
-              <span>Fler filter</span>
-              {activeFilterCount > 0 && (
-                <span className="w-4 h-4 rounded-full bg-[#E9A23B] text-[#0F1218] text-[10px] font-black flex items-center justify-center">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            {hasAnyFilterActive && (
-              <button
-                type="button"
-                onClick={handleResetAllFilters}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#1E2531] hover:bg-[#2B3443] text-xs font-semibold text-[#8D97A8] hover:text-[#E9A23B] transition-colors flex-shrink-0 cursor-pointer"
-                title="Återställ alla filter"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Återställ</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Row 2: Streaming Services Pills (or Info Banner when Bioaktuella is chosen) */}
-        {!isTheatricalMode ? (
-          <div className="space-y-1.5 pt-1 border-t border-[#2B3443]/50">
-            <div className="flex items-center justify-between text-xs text-[#8D97A8] font-medium">
-              <span className="flex items-center gap-1.5">
-                <Tv className="w-3.5 h-3.5 text-[#E9A23B]" />
-                <span>
-                  {isRentBuyMode ? 'Filtrera på tjänster med hyr/köp:' : 'Filtrera på dina streamingtjänster:'}
-                </span>
-              </span>
-              {selectedProviderNames.length > 0 && (
-                <span className="text-[#E9A23B] font-bold text-[11px]">
-                  {loadingSections ? 'Uppdaterar sektioner...' : `Visar: ${selectedProviderNames.join(', ')}`}
-                </span>
-              )}
-            </div>
-            <ProviderFilterTabs
-              selectedProviderIds={selectedProviderIds}
-              onSelectProvider={handleSelectProviders}
-            />
-          </div>
-        ) : (
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-[#0F1218]/60 border border-[#2B3443] text-xs text-[#8D97A8]">
-            <div className="flex items-center gap-2">
-              <Ticket className="w-4 h-4 text-[#E9A23B]" />
-              <span>Visar filmer som går på svenska biografer just nu.</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCatalogMonetization('flatrate')}
-              className="text-[#E9A23B] hover:underline font-semibold cursor-pointer"
-            >
-              Växla till streaming
-            </button>
-          </div>
-        )}
-
-        {/* Expandable Advanced Filter Bar (Genre, Rating, Year, Sorting, Language) */}
-        {isFilterOpen && (
-          <AdvancedFilterBar
-            mediaType="movie"
-            onMediaTypeChange={() => {}}
-            genreId={genreId}
-            onGenreChange={setGenreId}
-            minRating={minRating}
-            onMinRatingChange={setMinRating}
-            year={year}
-            onYearChange={setYear}
-            originalLanguage={originalLanguage}
-            onOriginalLanguageChange={setOriginalLanguage}
-            sortBy={sortBy}
-            onSortChange={setSortBy}
-            onReset={() => {
-              setGenreId(null);
-              setMinRating(null);
-              setYear(null);
-              setOriginalLanguage(null);
-              setSortBy('popularity.desc');
-            }}
-            activeFilterCount={activeFilterCount}
-          />
-        )}
-      </div>
+      {/* 1. Unified Filter Control Card (Collapsible by default for compact mobile UX) */}
+      <UnifiedFilterPanel
+        modeTabs={movieModeTabs}
+        activeMode={catalogMonetization}
+        onModeChange={(mode) => setCatalogMonetization(mode as MovieMonetizationFilter)}
+        defaultModeValue="all"
+        isTheatricalMode={isTheatricalMode}
+        theatricalNotice="Visar filmer som går på svenska biografer just nu."
+        theatricalActionLabel="Växla till streaming"
+        onTheatricalAction={() => setCatalogMonetization('flatrate')}
+        selectedProviderIds={selectedProviderIds}
+        onSelectProviders={handleSelectProviders}
+        streamingSectionLabel={isRentBuyMode ? 'Tjänster med hyr & köp' : 'Streamingtjänster'}
+        loadingSections={loadingSections}
+        mediaType="movie"
+        genreId={genreId}
+        onGenreChange={setGenreId}
+        minRating={minRating}
+        onMinRatingChange={setMinRating}
+        year={year}
+        onYearChange={setYear}
+        originalLanguage={originalLanguage}
+        onOriginalLanguageChange={setOriginalLanguage}
+        sortBy={sortBy}
+        onSortChange={setSortBy}
+        onResetAdvanced={() => {
+          setGenreId(null);
+          setMinRating(null);
+          setYear(null);
+          setOriginalLanguage(null);
+          setSortBy('popularity.desc');
+        }}
+        activeFilterCount={activeFilterCount}
+        isAdvancedOpen={isFilterOpen}
+        onToggleAdvanced={() => setIsFilterOpen((prev) => !prev)}
+        hasAnyFilterActive={hasAnyFilterActive}
+        onResetAll={handleResetAllFilters}
+      />
 
       {/* When in Theatrical mode: Highlight bio films directly */}
       {isTheatricalMode && (

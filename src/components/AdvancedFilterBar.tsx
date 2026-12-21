@@ -25,6 +25,8 @@ interface AdvancedFilterBarProps {
   onPersonsChange?: (persons: PersonSearchResult[]) => void;
   providerIds?: number[];
   onProviderChange?: (ids: number[]) => void;
+  hideMediaType?: boolean;
+  embedded?: boolean;
 }
 
 const YEAR_OPTIONS = [
@@ -62,6 +64,8 @@ export default function AdvancedFilterBar({
   onPersonsChange,
   providerIds = [],
   onProviderChange,
+  hideMediaType = false,
+  embedded = false,
 }: AdvancedFilterBarProps) {
   const [personQuery, setPersonQuery] = useState('');
   const [personResults, setPersonResults] = useState<PersonSearchResult[]>([]);
@@ -121,7 +125,13 @@ export default function AdvancedFilterBar({
   };
 
   return (
-    <div className="p-4 sm:p-5 rounded-2xl bg-[#171C25] border border-[#2B3443] flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-150 shadow-xl">
+    <div
+      className={
+        embedded
+          ? 'pt-3.5 flex flex-col gap-3.5'
+          : 'p-4 sm:p-5 rounded-2xl bg-[#171C25] border border-[#2B3443] flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-150 shadow-xl'
+      }
+    >
       {/* 1. Medverkande / Skådespelare Typeahead Section (if onPersonsChange is provided) */}
       {onPersonsChange && (
         <div className="pb-3 border-b border-[#2B3443]/60">
@@ -262,53 +272,61 @@ export default function AdvancedFilterBar({
       )}
 
       {/* 2. Grid of standard filters: Format, Genre, Utgivningsår, Svenskt innehåll, Lägsta betyg */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div
+        className={
+          hideMediaType
+            ? 'grid grid-cols-2 lg:grid-cols-4 gap-3'
+            : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4'
+        }
+      >
         {/* Format */}
-        <div>
-          <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
-            Format
-          </label>
-          <div className="flex bg-[#0F1218] p-1 rounded-xl border border-[#2B3443]">
-            <button
-              type="button"
-              onClick={() => onMediaTypeChange('all')}
-              className={`flex-1 py-1.5 text-xs rounded-lg transition-colors cursor-pointer ${
-                mediaType === 'all'
-                  ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
-                  : 'text-[#8D97A8] hover:text-[#ECE9E3] font-medium'
-              }`}
-            >
-              Alla
-            </button>
-            <button
-              type="button"
-              onClick={() => onMediaTypeChange('movie')}
-              className={`flex-1 py-1.5 text-xs rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                mediaType === 'movie'
-                  ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
-                  : 'text-[#8D97A8] hover:text-[#ECE9E3] font-medium'
-              }`}
-            >
-              <Film className={`w-3 h-3 ${mediaType === 'movie' ? 'text-[#0F1218]' : 'text-[#E9A23B]'}`} />
-              <span>Film</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onMediaTypeChange('tv')}
-              className={`flex-1 py-1.5 text-xs rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer ${
-                mediaType === 'tv'
-                  ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
-                  : 'text-[#8D97A8] hover:text-[#ECE9E3] font-medium'
-              }`}
-            >
-              <Tv className={`w-3 h-3 ${mediaType === 'tv' ? 'text-[#0F1218]' : 'text-[#6FA98A]'}`} />
-              <span>Serie</span>
-            </button>
+        {!hideMediaType && (
+          <div>
+            <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
+              Format
+            </label>
+            <div className="flex bg-[#0F1218] p-1 rounded-xl border border-[#2B3443]">
+              <button
+                type="button"
+                onClick={() => onMediaTypeChange('all')}
+                className={`flex-1 py-1.5 text-xs rounded-lg transition-colors cursor-pointer ${
+                  mediaType === 'all'
+                    ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
+                    : 'text-[#8D97A8] hover:text-[#ECE9E3] font-medium'
+                }`}
+              >
+                Alla
+              </button>
+              <button
+                type="button"
+                onClick={() => onMediaTypeChange('movie')}
+                className={`flex-1 py-1.5 text-xs rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  mediaType === 'movie'
+                    ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
+                    : 'text-[#8D97A8] hover:text-[#ECE9E3] font-medium'
+                }`}
+              >
+                <Film className={`w-3 h-3 ${mediaType === 'movie' ? 'text-[#0F1218]' : 'text-[#E9A23B]'}`} />
+                <span>Film</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onMediaTypeChange('tv')}
+                className={`flex-1 py-1.5 text-xs rounded-lg flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                  mediaType === 'tv'
+                    ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
+                    : 'text-[#8D97A8] hover:text-[#ECE9E3] font-medium'
+                }`}
+              >
+                <Tv className={`w-3 h-3 ${mediaType === 'tv' ? 'text-[#0F1218]' : 'text-[#6FA98A]'}`} />
+                <span>Serie</span>
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Genre */}
-        <div>
+        <div className={hideMediaType ? 'col-span-1' : undefined}>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
             Genre
           </label>
@@ -327,7 +345,7 @@ export default function AdvancedFilterBar({
         </div>
 
         {/* Utgivningsår */}
-        <div>
+        <div className={hideMediaType ? 'col-span-1' : undefined}>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
             Utgivningsår
           </label>
@@ -345,7 +363,7 @@ export default function AdvancedFilterBar({
         </div>
 
         {/* Språk / Svenskt innehåll */}
-        <div>
+        <div className={hideMediaType ? 'col-span-2 sm:col-span-1' : undefined}>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
             Svenskt innehåll
           </label>
@@ -363,7 +381,7 @@ export default function AdvancedFilterBar({
         </div>
 
         {/* Lägsta betyg */}
-        <div>
+        <div className={hideMediaType ? 'col-span-2 sm:col-span-1' : undefined}>
           <label className="block text-[11px] font-semibold text-[#8D97A8] mb-1.5">
             Lägsta betyg
           </label>
@@ -443,8 +461,8 @@ export default function AdvancedFilterBar({
                 onClick={() => onSortChange(s.value)}
                 className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   sortBy === s.value
-                    ? 'bg-[#1E2531] text-[#E9A23B] border border-[#2B3443]'
-                    : 'text-[#8D97A8] hover:text-[#ECE9E3]'
+                    ? 'bg-[#E9A23B]/15 text-[#E9A23B] border border-[#E9A23B]/40'
+                    : 'bg-[#0F1218] text-[#8D97A8] hover:text-[#ECE9E3] border border-[#2B3443]/70'
                 }`}
               >
                 {s.label}
@@ -460,7 +478,7 @@ export default function AdvancedFilterBar({
             className="flex items-center gap-1.5 text-xs text-[#8D97A8] hover:text-[#E9A23B] transition-colors cursor-pointer self-start sm:self-auto"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Återställ alla filter</span>
+            <span>{embedded ? 'Rensa fler filter' : 'Återställ alla filter'}</span>
           </button>
         )}
       </div>
