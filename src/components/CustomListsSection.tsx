@@ -60,13 +60,11 @@ function formatBreakdown(movies: number, tv: number): string {
 
 interface CustomListsQuickStripProps {
   lists: CustomList[];
-  onCreateList: () => void;
   onViewAll: () => void;
 }
 
 export function CustomListsQuickStrip({
   lists,
-  onCreateList,
   onViewAll,
 }: CustomListsQuickStripProps) {
   if (lists.length === 0) return null;
@@ -84,24 +82,14 @@ export function CustomListsQuickStrip({
           </span>
         </div>
 
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={onCreateList}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/50 text-[11px] font-semibold text-[#ECE9E3] transition-colors cursor-pointer"
-          >
-            <Plus className="w-3 h-3 text-[#E9A23B]" />
-            <span>Ny lista</span>
-          </button>
-          <button
-            type="button"
-            onClick={onViewAll}
-            className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#E9A23B] hover:text-[#F2B04E] transition-colors cursor-pointer"
-          >
-            <span>Visa alla</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onViewAll}
+          className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#E9A23B] hover:text-[#F2B04E] transition-colors cursor-pointer flex-shrink-0"
+        >
+          <span>Visa alla</span>
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       <div className="flex items-stretch gap-3 overflow-x-auto pb-1.5 scrollbar-none">

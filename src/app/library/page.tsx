@@ -24,6 +24,7 @@ import {
   Plus,
   ListPlus,
   ListChecks,
+  ChevronRight,
 } from 'lucide-react';
 import {
   getUserMediaList,
@@ -685,6 +686,19 @@ function LibraryContent() {
     dropped: items.filter((i) => i.status === 'dropped').length,
   };
 
+  // Breakdown & rating stats for bottom statistics section
+  const moviesCount = items.filter((i) => i.media_type === 'movie').length;
+  const showsCount = items.filter((i) => i.media_type === 'tv').length;
+  let ratingSum = 0;
+  let ratedCount = 0;
+  for (const item of items) {
+    if (typeof item.user_rating === 'number' && item.user_rating > 0) {
+      ratingSum += item.user_rating;
+      ratedCount += 1;
+    }
+  }
+  const averageRating = ratedCount > 0 ? ratingSum / ratedCount : null;
+
   if (authLoading || isLoading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[50vh] text-[#8D97A8]">
@@ -803,7 +817,7 @@ function LibraryContent() {
         </div>
       )}
 
-      {/* 1. Header with Stats */}
+      {/* 1. Header with Primary & Secondary Actions */}
       <div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h1 className="text-2xl sm:text-3xl font-black text-[#ECE9E3] tracking-tight flex items-center gap-2.5">
@@ -811,13 +825,13 @@ function LibraryContent() {
             <span>{user ? `${displayName}s bibliotek` : 'Ditt bibliotek'}</span>
           </h1>
 
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => openCreateListModal()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/50 text-xs font-semibold text-[#ECE9E3] transition-all cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E9A23B] hover:bg-[#F2B04E] text-[#0F1218] text-xs font-bold shadow-md shadow-[#E9A23B]/20 transition-all active:scale-95 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5 text-[#E9A23B]" />
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Ny lista</span>
             </button>
 
@@ -825,7 +839,7 @@ function LibraryContent() {
               <button
                 type="button"
                 onClick={openProvidersModal}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/50 text-xs font-semibold text-[#ECE9E3] transition-all cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-[#1E2531] hover:bg-[#273040] border border-[#364154] hover:border-[#E9A23B]/50 text-xs font-semibold text-[#ECE9E3] transition-all active:scale-95 cursor-pointer shadow-sm"
               >
                 <Tv className="w-3.5 h-3.5 text-[#E9A23B]" />
                 <span>{activeProviderIds.length > 0 ? 'Mina tjänster' : 'Välj tjänster'}</span>
@@ -837,28 +851,20 @@ function LibraryContent() {
                       return <LibraryMiniProviderLogo key={pid} provider={p} isActiveMatch />;
                     })}
                     {activeProviderIds.length > 4 && (
-                      <span className="w-5 h-5 rounded-md bg-[#1E2531] border border-[#2B3443] text-[9px] font-bold text-[#ECE9E3] flex items-center justify-center">
+                      <span className="w-5 h-5 rounded-md bg-[#171C25] border border-[#2B3443] text-[9px] font-bold text-[#ECE9E3] flex items-center justify-center">
                         +{activeProviderIds.length - 4}
                       </span>
                     )}
                   </span>
                 )}
+                <ChevronRight className="w-3.5 h-3.5 text-[#8D97A8]" />
               </button>
             )}
           </div>
         </div>
 
-        {/* Compact Key Stats Row */}
-        <LibraryStatsHeader
-          totalTitles={counts.all}
-          totalWatchedEpisodes={totalEpisodesCount}
-          totalRuntimeMinutes={totalRuntimeMinutes}
-          customListsCount={customLists.length}
-          onListsClick={openListsTab}
-        />
-
         {/* Streaming Overview & Subscription Helper */}
-        <div className="mt-3">
+        <div className="mt-4">
           <StreamingOverviewSection
             items={items}
             providersMap={providersMap}
@@ -901,7 +907,6 @@ function LibraryContent() {
       {!isListsTab && customLists.length > 0 && (
         <CustomListsQuickStrip
           lists={customLists}
-          onCreateList={() => openCreateListModal()}
           onViewAll={openListsTab}
         />
       )}
@@ -1711,6 +1716,21 @@ function LibraryContent() {
         </>
         )}
       </section>
+
+      {/* 4. Dedicated Statistics Section (bottom, quiet & non-clickable) */}
+      {items.length > 0 && (
+        <LibraryStatsHeader
+          totalTitles={counts.all}
+          completedTitles={counts.completed}
+          moviesCount={moviesCount}
+          showsCount={showsCount}
+          totalWatchedEpisodes={totalEpisodesCount}
+          totalRuntimeMinutes={totalRuntimeMinutes}
+          averageRating={averageRating}
+          ratedCount={ratedCount}
+          customListsCount={customLists.length}
+        />
+      )}
 
       {/* Custom List Create/Edit Modal */}
       <CustomListFormModal
