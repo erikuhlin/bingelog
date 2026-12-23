@@ -14,10 +14,27 @@ const LISTS_FETCH_TTL_MS = 10_000;
 
 let warnedMissingTables = false;
 let inFlightListsFetch: Promise<CustomList[]> | null = null;
+let inFlightListsToken = 0;
+let listsFetchSeq = 0;
 let inFlightUserId: string | null = null;
 let lastFetchUserId: string | null = null;
 let lastFetchAt = 0;
+let inFlightSyncPromise: Promise<void> | null = null;
+let inFlightSyncToken = 0;
+let syncSeq = 0;
+let inFlightSyncUserId: string | null = null;
 const recentlyDeletedListIds = new Set<string>();
+
+async function getCurrentUserId(
+  supabase: SupabaseClient,
+  explicitUserId?: string
+): Promise<string | null> {
+  if (explicitUserId) return explicitUserId;
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  return session?.user?.id ?? null;
+}
 
 interface SupabaseErrorLike {
   code?: string;
@@ -243,11 +260,21 @@ async function fetchCloudCustomLists(
   supabase: SupabaseClient,
   userId: string
 ): Promise<CustomList[] | null> {
-  const { data: listRows, error: listsError } = await supabase
-    .from('user_lists')
-    .select('*')
-    .eq('user_id', userId)
-    .order('updated_at', { ascending: false });
+  const [
+    { data: listRows, error: listsError },
+    { data: itemRows, error: itemsError },
+  ] = await Promise.all([
+    supabase
+      .from('user_lists')
+      .select('*')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false }),
+    supabase
+      .from('user_list_items')
+      .select('*')
+      .eq('user_id', userId)
+      .order('position', { ascending: true }),
+  ]);
 
   if (listsError) {
     if (isMissingTableError(listsError)) {
@@ -257,12 +284,6 @@ async function fetchCloudCustomLists(
     }
     return null;
   }
-
-  const { data: itemRows, error: itemsError } = await supabase
-    .from('user_list_items')
-    .select('*')
-    .eq('user_id', userId)
-    .order('position', { ascending: true });
 
   if (itemsError) {
     if (isMissingTableError(itemsError)) {
@@ -338,108 +359,135 @@ function markLocalListSynced(listId: string, userId: string): void {
 
 export async function getUserCustomLists(options?: {
   force?: boolean;
+  userId?: string;
 }): Promise<CustomList[]> {
   const force = Boolean(options?.force);
+  const explicitUserId = options?.userId;
   const localLists = getLocalCustomLists();
   const supabase = getSupabaseClient();
   if (!supabase) return localLists;
 
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return localLists;
+  // Check in-flight promise and TTL cache synchronously BEFORE any await
+  if (
+    !force &&
+    inFlightListsFetch &&
+    (!explicitUserId || !inFlightUserId || inFlightUserId === explicitUserId)
+  ) {
+    return inFlightListsFetch;
+  }
 
-    if (
-      !force &&
-      inFlightListsFetch &&
-      inFlightUserId === user.id
-    ) {
-      return inFlightListsFetch;
-    }
-
-    if (
-      !force &&
-      lastFetchUserId === user.id &&
-      Date.now() - lastFetchAt < LISTS_FETCH_TTL_MS
-    ) {
-      return localLists;
-    }
-
-    const fetchPromise = (async () => {
-      try {
-        const cloudLists = await fetchCloudCustomLists(supabase, user.id);
-        if (!cloudLists) {
-          return getLocalCustomLists();
-        }
-        const merged = mergeCloudAndLocalLists(cloudLists, getLocalCustomLists());
-        saveLocalCustomLists(merged, false);
-        lastFetchUserId = user.id;
-        lastFetchAt = Date.now();
-        return merged;
-      } finally {
-        if (inFlightUserId === user.id) {
-          inFlightListsFetch = null;
-          inFlightUserId = null;
-        }
-      }
-    })();
-
-    inFlightUserId = user.id;
-    inFlightListsFetch = fetchPromise;
-    return await fetchPromise;
-  } catch (err) {
-    console.error('Error fetching custom lists:', err);
+  if (
+    !force &&
+    lastFetchAt > 0 &&
+    Date.now() - lastFetchAt < LISTS_FETCH_TTL_MS &&
+    (!explicitUserId || lastFetchUserId === explicitUserId)
+  ) {
     return localLists;
   }
+
+  const token = ++listsFetchSeq;
+  const fetchPromise = (async () => {
+    try {
+      const userId = await getCurrentUserId(supabase, explicitUserId);
+      if (!userId) return getLocalCustomLists();
+
+      if (
+        !force &&
+        lastFetchUserId === userId &&
+        Date.now() - lastFetchAt < LISTS_FETCH_TTL_MS
+      ) {
+        return getLocalCustomLists();
+      }
+
+      const cloudLists = await fetchCloudCustomLists(supabase, userId);
+      if (!cloudLists) {
+        return getLocalCustomLists();
+      }
+      const merged = mergeCloudAndLocalLists(cloudLists, getLocalCustomLists());
+      saveLocalCustomLists(merged, false);
+      lastFetchUserId = userId;
+      lastFetchAt = Date.now();
+      return merged;
+    } catch (err) {
+      console.error('Error fetching custom lists:', err);
+      return getLocalCustomLists();
+    } finally {
+      if (inFlightListsToken === token) {
+        inFlightListsFetch = null;
+        inFlightUserId = null;
+      }
+    }
+  })();
+
+  inFlightListsToken = token;
+  inFlightUserId = explicitUserId ?? null;
+  inFlightListsFetch = fetchPromise;
+  return fetchPromise;
 }
 
 export async function syncLocalCustomListsToSupabase(userId: string): Promise<void> {
   const supabase = getSupabaseClient();
   if (!supabase || !userId) return;
 
-  try {
-    const localLists = getLocalCustomLists();
-    const unsynced = localLists.filter((l) => !l._synced && !recentlyDeletedListIds.has(l.id));
-
-    for (const list of unsynced) {
-      const ok = await ensureListSynced(supabase, userId, list);
-      if (!ok) {
-        // Likely missing tables; stop quietly without wiping local data
-        return;
-      }
-
-      if (list.items.length > 0) {
-        const itemPayloads = normalizeListItems(list.items).map((item) =>
-          toDbItemPayload(item, userId)
-        );
-        const { error: itemsErr } = await supabase
-          .from('user_list_items')
-          .upsert(itemPayloads, { onConflict: 'list_id,tmdb_id,media_type' });
-
-        if (itemsErr) {
-          if (isMissingTableError(itemsErr)) {
-            warnMissingTablesOnce(itemsErr);
-            return;
-          }
-          console.error('Supabase sync user_list_items error:', itemsErr);
-          continue;
-        }
-      }
-
-      markLocalListSynced(list.id, userId);
-    }
-
-    const cloudLists = await fetchCloudCustomLists(supabase, userId);
-    if (cloudLists) {
-      const merged = mergeCloudAndLocalLists(cloudLists, getLocalCustomLists());
-      saveLocalCustomLists(merged, true);
-      lastFetchUserId = userId;
-      lastFetchAt = Date.now();
-    }
-  } catch (err) {
-    console.error('Error syncing custom lists to Supabase:', err);
+  if (inFlightSyncPromise && inFlightSyncUserId === userId) {
+    return inFlightSyncPromise;
   }
+
+  const token = ++syncSeq;
+  const syncPromise = (async () => {
+    try {
+      const localLists = getLocalCustomLists();
+      const unsynced = localLists.filter((l) => !l._synced && !recentlyDeletedListIds.has(l.id));
+
+      for (const list of unsynced) {
+        const ok = await ensureListSynced(supabase, userId, list);
+        if (!ok) {
+          // Likely missing tables; stop quietly without wiping local data
+          return;
+        }
+
+        if (list.items.length > 0) {
+          const itemPayloads = normalizeListItems(list.items).map((item) =>
+            toDbItemPayload(item, userId)
+          );
+          const { error: itemsErr } = await supabase
+            .from('user_list_items')
+            .upsert(itemPayloads, { onConflict: 'list_id,tmdb_id,media_type' });
+
+          if (itemsErr) {
+            if (isMissingTableError(itemsErr)) {
+              warnMissingTablesOnce(itemsErr);
+              return;
+            }
+            console.error('Supabase sync user_list_items error:', itemsErr);
+            continue;
+          }
+        }
+
+        markLocalListSynced(list.id, userId);
+      }
+
+      const cloudLists = await fetchCloudCustomLists(supabase, userId);
+      if (cloudLists) {
+        const merged = mergeCloudAndLocalLists(cloudLists, getLocalCustomLists());
+        saveLocalCustomLists(merged, true);
+        lastFetchUserId = userId;
+        lastFetchAt = Date.now();
+      }
+    } catch (err) {
+      console.error('Error syncing custom lists to Supabase:', err);
+    } finally {
+      if (inFlightSyncToken === token) {
+        inFlightSyncPromise = null;
+        inFlightSyncUserId = null;
+      }
+    }
+  })();
+
+  inFlightSyncToken = token;
+  inFlightSyncUserId = userId;
+  inFlightSyncPromise = syncPromise;
+  return syncPromise;
 }
 
 export async function createCustomList(input: {
@@ -484,18 +532,16 @@ export async function createCustomList(input: {
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const listOk = await ensureListSynced(supabase, user.id, newList);
+      const userId = await getCurrentUserId(supabase);
+      if (userId) {
+        const listOk = await ensureListSynced(supabase, userId, newList);
         if (listOk) {
           let itemsOk = true;
           if (newList.items.length > 0) {
             const { error: itemsErr } = await supabase
               .from('user_list_items')
               .upsert(
-                newList.items.map((item) => toDbItemPayload(item, user.id)),
+                newList.items.map((item) => toDbItemPayload(item, userId)),
                 { onConflict: 'list_id,tmdb_id,media_type' }
               );
             if (itemsErr) {
@@ -508,8 +554,8 @@ export async function createCustomList(input: {
             }
           }
           if (itemsOk) {
-            markLocalListSynced(listId, user.id);
-            return { ...newList, user_id: user.id, _synced: true };
+            markLocalListSynced(listId, userId);
+            return { ...newList, user_id: userId, _synced: true };
           }
         }
       }
@@ -556,14 +602,12 @@ export async function updateCustomList(
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const listOk = await ensureListSynced(supabase, user.id, updated);
+      const userId = await getCurrentUserId(supabase);
+      if (userId) {
+        const listOk = await ensureListSynced(supabase, userId, updated);
         if (listOk) {
-          markLocalListSynced(listId, user.id);
-          return { ...updated, user_id: user.id, _synced: true };
+          markLocalListSynced(listId, userId);
+          return { ...updated, user_id: userId, _synced: true };
         }
       }
     } catch (err) {
@@ -583,14 +627,12 @@ export async function deleteCustomList(listId: string): Promise<void> {
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
+      const userId = await getCurrentUserId(supabase);
+      if (userId) {
         const { error } = await supabase
           .from('user_lists')
           .delete()
-          .match({ id: listId, user_id: user.id });
+          .match({ id: listId, user_id: userId });
         if (error) {
           if (isMissingTableError(error)) {
             warnMissingTablesOnce(error);
@@ -660,11 +702,9 @@ export async function addItemToCustomList(
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const listOk = await ensureListSynced(supabase, user.id, updatedList);
+      const userId = await getCurrentUserId(supabase);
+      if (userId) {
+        const listOk = await ensureListSynced(supabase, userId, updatedList);
         if (listOk) {
           const itemsToSync =
             typeof insertAtPosition === 'number'
@@ -673,7 +713,7 @@ export async function addItemToCustomList(
           const { error: itemsErr } = await supabase
             .from('user_list_items')
             .upsert(
-              itemsToSync.map((entry) => toDbItemPayload(entry, user.id)),
+              itemsToSync.map((entry) => toDbItemPayload(entry, userId)),
               { onConflict: 'list_id,tmdb_id,media_type' }
             );
           if (itemsErr) {
@@ -683,7 +723,7 @@ export async function addItemToCustomList(
               console.error('Supabase add user_list_items error:', itemsErr);
             }
           } else {
-            markLocalListSynced(listId, user.id);
+            markLocalListSynced(listId, userId);
           }
         }
       }
@@ -731,16 +771,14 @@ export async function removeItemFromCustomList(
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
+      const userId = await getCurrentUserId(supabase);
+      if (userId) {
         const { error: delErr } = await supabase
           .from('user_list_items')
           .delete()
           .match({
             list_id: listId,
-            user_id: user.id,
+            user_id: userId,
             tmdb_id: tmdbId,
             media_type: mediaType,
           });
@@ -757,7 +795,7 @@ export async function removeItemFromCustomList(
           const { error: posErr } = await supabase
             .from('user_list_items')
             .upsert(
-              remainingItems.map((entry) => toDbItemPayload(entry, user.id)),
+              remainingItems.map((entry) => toDbItemPayload(entry, userId)),
               { onConflict: 'list_id,tmdb_id,media_type' }
             );
           if (posErr && !isMissingTableError(posErr)) {
@@ -765,8 +803,8 @@ export async function removeItemFromCustomList(
           }
         }
 
-        await ensureListSynced(supabase, user.id, updatedList);
-        markLocalListSynced(listId, user.id);
+        await ensureListSynced(supabase, userId, updatedList);
+        markLocalListSynced(listId, userId);
       }
     } catch (err) {
       console.error('Error removing item from custom list in Supabase:', err);
@@ -841,16 +879,14 @@ export async function reorderCustomListItems(
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const listOk = await ensureListSynced(supabase, user.id, updatedList);
+      const userId = await getCurrentUserId(supabase);
+      if (userId) {
+        const listOk = await ensureListSynced(supabase, userId, updatedList);
         if (listOk && normalizedItems.length > 0) {
           const { error: itemsErr } = await supabase
             .from('user_list_items')
             .upsert(
-              normalizedItems.map((entry) => toDbItemPayload(entry, user.id)),
+              normalizedItems.map((entry) => toDbItemPayload(entry, userId)),
               { onConflict: 'list_id,tmdb_id,media_type' }
             );
           if (itemsErr) {
@@ -860,7 +896,7 @@ export async function reorderCustomListItems(
               console.error('Supabase reorder user_list_items error:', itemsErr);
             }
           } else {
-            markLocalListSynced(listId, user.id);
+            markLocalListSynced(listId, userId);
           }
         }
       }
@@ -910,15 +946,13 @@ export async function updateCustomListItemNote(
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        const listOk = await ensureListSynced(supabase, user.id, updatedList);
+      const userId = await getCurrentUserId(supabase);
+      if (userId) {
+        const listOk = await ensureListSynced(supabase, userId, updatedList);
         if (listOk) {
           const { error: itemErr } = await supabase
             .from('user_list_items')
-            .upsert(toDbItemPayload(updatedItem, user.id), {
+            .upsert(toDbItemPayload(updatedItem, userId), {
               onConflict: 'list_id,tmdb_id,media_type',
             });
           if (itemErr) {
@@ -928,7 +962,7 @@ export async function updateCustomListItemNote(
               console.error('Supabase update user_list_items note error:', itemErr);
             }
           } else {
-            markLocalListSynced(listId, user.id);
+            markLocalListSynced(listId, userId);
           }
         }
       }

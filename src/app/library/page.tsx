@@ -42,7 +42,7 @@ import {
   CustomList,
   CustomListMediaInput,
 } from '@/lib/types';
-import { useCustomLists, getListsContainingMedia } from '@/lib/useCustomLists';
+import { useCustomLists } from '@/lib/useCustomLists';
 import { getImageUrl } from '@/lib/tmdb';
 import { useAuth } from '@/context/AuthContext';
 import { useUserProviders } from '@/context/UserProvidersContext';
@@ -581,6 +581,18 @@ function LibraryContent() {
     }
     return map;
   }, [items, providersMap, activeProviderIds, seriesMeta]);
+
+  // Precompute custom list membership count per media item
+  const listCountByKey = React.useMemo(() => {
+    const map = new Map<string, number>();
+    for (const list of customLists) {
+      for (const entry of list.items) {
+        const key = `${entry.media_type}-${entry.tmdb_id}`;
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+    }
+    return map;
+  }, [customLists]);
 
   // Base filtering (status, type, text search) before streaming availability/provider filter
   const baseFiltered = items.filter((item) => {
@@ -1248,11 +1260,7 @@ function LibraryContent() {
                 const itemKey = `${item.media_type}-${item.tmdb_id}`;
                 const avail = availabilityByKey.get(itemKey);
                 const hasProviderData = providersMap[itemKey] !== undefined || !providersLoading;
-                const inListsCount = getListsContainingMedia(
-                  customLists,
-                  item.tmdb_id,
-                  item.media_type
-                ).length;
+                const inListsCount = listCountByKey.get(itemKey) || 0;
                 const orderedStreamProviders = avail
                   ? [...avail.matchingActiveProviders, ...avail.otherStreamProviders]
                   : [];
@@ -1476,11 +1484,7 @@ function LibraryContent() {
                 const itemKey = `${item.media_type}-${item.tmdb_id}`;
                 const avail = availabilityByKey.get(itemKey);
                 const hasProviderData = providersMap[itemKey] !== undefined || !providersLoading;
-                const inListsCount = getListsContainingMedia(
-                  customLists,
-                  item.tmdb_id,
-                  item.media_type
-                ).length;
+                const inListsCount = listCountByKey.get(itemKey) || 0;
 
                 const listAvailabilityPill =
                   hasProviderData && avail ? (

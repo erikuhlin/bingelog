@@ -68,6 +68,7 @@ export function getListsContainingMedia(
 
 export function useCustomLists() {
   const { user } = useAuth();
+  const userId = user?.id;
   const lists = useSyncExternalStore(
     subscribeListsStorage,
     getClientSnapshot,
@@ -80,11 +81,11 @@ export function useCustomLists() {
   );
 
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     let isMounted = true;
     const beforeRaw = window.localStorage.getItem(LOCAL_STORAGE_LISTS_KEY);
 
-    getUserCustomLists()
+    getUserCustomLists({ userId })
       .then(() => {
         if (!isMounted) return;
         const afterRaw = window.localStorage.getItem(LOCAL_STORAGE_LISTS_KEY);
@@ -99,14 +100,14 @@ export function useCustomLists() {
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [userId]);
 
   const refresh = useCallback(async () => {
     const beforeRaw =
       typeof window !== 'undefined'
         ? window.localStorage.getItem(LOCAL_STORAGE_LISTS_KEY)
         : null;
-    const updated = await getUserCustomLists({ force: true });
+    const updated = await getUserCustomLists({ force: true, userId });
     if (typeof window !== 'undefined') {
       const afterRaw = window.localStorage.getItem(LOCAL_STORAGE_LISTS_KEY);
       if (afterRaw !== beforeRaw) {
@@ -114,7 +115,7 @@ export function useCustomLists() {
       }
     }
     return updated;
-  }, []);
+  }, [userId]);
 
   return { lists, isLoaded, refresh };
 }
