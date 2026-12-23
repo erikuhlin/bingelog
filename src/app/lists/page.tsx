@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
 
 export default function ListsRedirectPage() {
-  redirect('/library');
+  redirect('/library?tab=lists');
 }

@@ -1,18 +1,22 @@
 'use client';
 
 import React from 'react';
-import { Film, CheckCircle2, Clock } from 'lucide-react';
+import { Film, CheckCircle2, Clock, Layers } from 'lucide-react';
 
 interface LibraryStatsHeaderProps {
   totalTitles: number;
   totalWatchedEpisodes: number;
   totalRuntimeMinutes: number;
+  customListsCount?: number;
+  onListsClick?: () => void;
 }
 
 export default function LibraryStatsHeader({
   totalTitles,
   totalWatchedEpisodes,
   totalRuntimeMinutes,
+  customListsCount = 0,
+  onListsClick,
 }: LibraryStatsHeaderProps) {
   const formatRuntime = (mins: number) => {
     if (!mins || mins <= 0) return '0 h';
@@ -51,6 +55,21 @@ export default function LibraryStatsHeader({
         <span className="font-bold text-[#ECE9E3]">{timeString}</span>
         <span className="text-[#9EA8B6]">sedd tid</span>
       </div>
+
+      {/* Stat 4: Custom Lists */}
+      {customListsCount > 0 && (
+        <button
+          type="button"
+          onClick={onListsClick}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/50 shadow-sm transition-colors cursor-pointer"
+        >
+          <Layers className="w-3.5 h-3.5 text-[#E9A23B]" />
+          <span className="font-bold text-[#ECE9E3]">{customListsCount}</span>
+          <span className="text-[#9EA8B6]">
+            {customListsCount === 1 ? 'lista' : 'listor'}
+          </span>
+        </button>
+      )}
     </div>
   );
 }

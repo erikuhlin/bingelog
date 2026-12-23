@@ -1,12 +1,26 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Bookmark, Eye, CheckCircle2, BookmarkCheck, Trash2, Star, X, Check, ChevronDown } from 'lucide-react';
+import {
+  Bookmark,
+  Eye,
+  CheckCircle2,
+  BookmarkCheck,
+  Trash2,
+  Star,
+  X,
+  Check,
+  ChevronDown,
+  ListPlus,
+  ListChecks,
+} from 'lucide-react';
 import { WatchStatus, MediaType } from '@/lib/types';
 import { getUserMediaItem, saveUserMedia, removeUserMedia } from '@/lib/storage';
 import { getImageUrl } from '@/lib/tmdb';
 import { useAuth } from '@/context/AuthContext';
+import { useCustomLists, getListsContainingMedia } from '@/lib/useCustomLists';
+import AddToListModal from './AddToListModal';
 
 interface StatusSelectorProps {
   tmdbId: number;
@@ -30,11 +44,18 @@ export default function StatusSelector({
   variant = 'default',
 }: StatusSelectorProps) {
   const { user, openAuthModal } = useAuth();
+  const { lists } = useCustomLists();
   const [currentStatus, setCurrentStatus] = useState<WatchStatus | null>(null);
   const [userRating, setUserRating] = useState<number | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [listModalOpen, setListModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
+
+  const matchingLists = useMemo(
+    () => getListsContainingMedia(lists, tmdbId, mediaType),
+    [lists, tmdbId, mediaType]
+  );
 
   useEffect(() => {
     setMounted(true);
@@ -298,6 +319,45 @@ export default function StatusSelector({
             </div>
           )}
 
+          {/* Custom Lists Row */}
+          <div className="pt-3 pb-3 border-t border-[#2B3443] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#8D97A8]">Mina listor</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  setListModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#1E2531] hover:bg-[#2B3443] text-[#E9A23B] border border-[#2B3443] hover:border-[#E9A23B]/50 transition-colors cursor-pointer"
+              >
+                {matchingLists.length > 0 ? (
+                  <ListChecks className="w-3.5 h-3.5" />
+                ) : (
+                  <ListPlus className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {matchingLists.length > 0 ? 'Hantera listor' : 'Lägg i egen lista'}
+                </span>
+              </button>
+            </div>
+            {matchingLists.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {matchingLists.map(({ list, rank }) => (
+                  <span
+                    key={list.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E9A23B]/12 border border-[#E9A23B]/35 text-[10px] font-semibold text-[#ECE9E3]"
+                  >
+                    <span className="truncate max-w-[140px]">{list.title}</span>
+                    {rank !== null && (
+                      <span className="text-[#E9A23B] font-black">#{rank}</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Remove from list option */}
           {currentStatus && (
             <div className="pt-2 border-t border-[#2B3443]">
@@ -352,6 +412,19 @@ export default function StatusSelector({
 
       {/* Global Portaled Modal - Never clipped by any card or scroll container */}
       {modalContent}
+
+      {/* Add to Custom List Modal */}
+      <AddToListModal
+        isOpen={listModalOpen}
+        onClose={() => setListModalOpen(false)}
+        media={{
+          tmdb_id: tmdbId,
+          media_type: mediaType,
+          title,
+          poster_path: posterPath,
+          backdrop_path: backdropPath,
+        }}
+      />
     </div>
   );
 }

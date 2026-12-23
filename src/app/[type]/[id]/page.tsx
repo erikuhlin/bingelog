@@ -223,6 +223,7 @@ export default async function MediaDetailPage({ params }: PageProps) {
                   title={media.title}
                   posterPath={media.poster_path}
                   backdropPath={media.backdrop_path}
+                  releaseYear={releaseYear || undefined}
                   trailerVideo={trailer}
                 />
               </div>
@@ -671,6 +672,7 @@ export default async function MediaDetailPage({ params }: PageProps) {
                 title={media.title}
                 posterPath={media.poster_path}
                 backdropPath={media.backdrop_path}
+                releaseYear={releaseYear || undefined}
                 trailerVideo={trailer}
               />
             </div>

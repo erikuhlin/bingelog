@@ -66,6 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } else if (event === 'SIGNED_OUT') {
         clearLocalData();
         window.dispatchEvent(new Event('bingelog_providers_changed'));
+        window.dispatchEvent(new Event('bingelog_lists_changed'));
         window.dispatchEvent(new Event('bingelog_storage_changed'));
       }
     });
@@ -164,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await supabase.auth.signOut();
     }
     window.dispatchEvent(new Event('bingelog_providers_changed'));
+    window.dispatchEvent(new Event('bingelog_lists_changed'));
     window.dispatchEvent(new Event('bingelog_storage_changed'));
   };
 

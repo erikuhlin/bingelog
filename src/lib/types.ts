@@ -245,3 +245,40 @@ export type AvailabilityCategory =
   | 'other_service'
   | 'rent_buy_only'
   | 'unavailable';
+
+export interface CustomListItem {
+  id: string;
+  list_id: string;
+  user_id?: string;
+  tmdb_id: number;
+  media_type: MediaType;
+  title: string;
+  poster_path: string | null;
+  backdrop_path: string | null;
+  release_year?: string | null;
+  position: number;
+  note?: string | null;
+  added_at: string;
+}
+
+export interface CustomList {
+  id: string;
+  user_id?: string;
+  title: string;
+  description?: string | null;
+  is_ranked: boolean;
+  items: CustomListItem[];
+  created_at: string;
+  updated_at: string;
+  _synced?: boolean;
+}
+
+export interface CustomListMediaInput {
+  tmdb_id: number;
+  media_type: MediaType;
+  title: string;
+  poster_path: string | null;
+  backdrop_path: string | null;
+  release_year?: string | null;
+  note?: string | null;
+}

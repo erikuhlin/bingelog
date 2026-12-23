@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserMediaRecord, WatchedEpisodeRecord, MediaType, WatchStatus } from './types';
 import { getSupabaseClient, isSupabaseConfigured } from './supabase/client';
+import { clearLocalCustomLists, syncLocalCustomListsToSupabase } from './customLists';
 
 const LOCAL_STORAGE_MEDIA_KEY = 'bingelog_user_media';
 const LOCAL_STORAGE_EPISODES_KEY = 'bingelog_watched_episodes';
@@ -94,6 +95,7 @@ export function clearLocalData(): void {
     localStorage.removeItem(LOCAL_STORAGE_MEDIA_KEY);
     localStorage.removeItem(LOCAL_STORAGE_EPISODES_KEY);
     localStorage.removeItem(LOCAL_STORAGE_PROVIDERS_KEY);
+    clearLocalCustomLists();
   } catch (err) {
     console.error('Failed to clear local storage:', err);
   }
@@ -883,6 +885,9 @@ export async function syncLocalDataToSupabase(userId: string): Promise<void> {
     } else if (localProviders.length > 0) {
       await pushActiveProvidersToCloud(supabase, userId, localProviders);
     }
+
+    // Sync custom lists
+    await syncLocalCustomListsToSupabase(userId);
 
     window.dispatchEvent(new Event('bingelog_providers_changed'));
     window.dispatchEvent(new Event('bingelog_storage_changed'));

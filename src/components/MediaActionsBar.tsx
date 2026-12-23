@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Play, Share2, Check } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Play, Share2, Check, ListPlus, ListChecks } from 'lucide-react';
 import { MediaType, Video } from '@/lib/types';
+import { useCustomLists, getListsContainingMedia } from '@/lib/useCustomLists';
 import StatusSelector from './StatusSelector';
 import TrailerModal from './TrailerModal';
+import AddToListModal from './AddToListModal';
 
 interface MediaActionsBarProps {
   tmdbId: number;
@@ -12,6 +14,7 @@ interface MediaActionsBarProps {
   title: string;
   posterPath: string | null;
   backdropPath: string | null;
+  releaseYear?: string;
   trailerVideo?: Video;
   className?: string;
 }
@@ -22,11 +25,19 @@ export default function MediaActionsBar({
   title,
   posterPath,
   backdropPath,
+  releaseYear,
   trailerVideo,
   className = '',
 }: MediaActionsBarProps) {
+  const { lists } = useCustomLists();
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const [listModalOpen, setListModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const matchingLists = useMemo(
+    () => getListsContainingMedia(lists, tmdbId, mediaType),
+    [lists, tmdbId, mediaType]
+  );
 
   const handleShare = () => {
     if (typeof window !== 'undefined') {
@@ -57,6 +68,34 @@ export default function MediaActionsBar({
         />
       </div>
 
+      {/* Add to Custom List Button */}
+      <button
+        type="button"
+        onClick={() => setListModalOpen(true)}
+        title={
+          matchingLists.length > 0
+            ? `I ${matchingLists.length} ${matchingLists.length === 1 ? 'lista' : 'listor'} – klicka för att hantera`
+            : 'Lägg till i egen lista'
+        }
+        className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer ${
+          matchingLists.length > 0
+            ? 'bg-[#E9A23B]/15 hover:bg-[#E9A23B]/25 text-[#E9A23B] border-[#E9A23B]/45'
+            : 'bg-[#1E2531] hover:bg-[#2B3443] text-[#ECE9E3] border-[#2B3443]'
+        }`}
+      >
+        {matchingLists.length > 0 ? (
+          <ListChecks className="w-3.5 h-3.5" />
+        ) : (
+          <ListPlus className="w-3.5 h-3.5 text-[#E9A23B]" />
+        )}
+        <span>Lista</span>
+        {matchingLists.length > 0 && (
+          <span className="px-1.5 py-0.2 rounded-md bg-[#E9A23B] text-[#0F1218] text-[10px] font-black leading-tight">
+            {matchingLists.length}
+          </span>
+        )}
+      </button>
+
       {/* Trailer Button if available */}
       {trailerVideo && (
         <>
@@ -86,6 +125,19 @@ export default function MediaActionsBar({
       >
         {copied ? <Check className="w-4 h-4 text-[#6FA98A]" /> : <Share2 className="w-4 h-4" />}
       </button>
+
+      <AddToListModal
+        isOpen={listModalOpen}
+        onClose={() => setListModalOpen(false)}
+        media={{
+          tmdb_id: tmdbId,
+          media_type: mediaType,
+          title,
+          poster_path: posterPath,
+          backdrop_path: backdropPath,
+          release_year: releaseYear || null,
+        }}
+      />
     </div>
   );
 }

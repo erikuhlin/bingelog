@@ -20,6 +20,10 @@ import {
   Check,
   RotateCcw,
   Lock,
+  Layers,
+  Plus,
+  ListPlus,
+  ListChecks,
 } from 'lucide-react';
 import {
   getUserMediaList,
@@ -35,7 +39,10 @@ import {
   MediaType,
   LibraryProviderInfo,
   WatchProvider,
+  CustomList,
+  CustomListMediaInput,
 } from '@/lib/types';
+import { useCustomLists, getListsContainingMedia } from '@/lib/useCustomLists';
 import { getImageUrl } from '@/lib/tmdb';
 import { useAuth } from '@/context/AuthContext';
 import { useUserProviders } from '@/context/UserProvidersContext';
@@ -54,6 +61,14 @@ import LibraryStatsHeader from '@/components/LibraryStatsHeader';
 import ContinueWatchingRow, { SeriesMetaInfo } from '@/components/ContinueWatchingRow';
 import StreamingOverviewSection from '@/components/StreamingOverviewSection';
 import StatusSelector from '@/components/StatusSelector';
+import {
+  CustomListsQuickStrip,
+  CustomListsGallery,
+} from '@/components/CustomListsSection';
+import CustomListFormModal, {
+  CustomListPreset,
+} from '@/components/CustomListFormModal';
+import AddToListModal from '@/components/AddToListModal';
 
 type FilterStatus = 'all' | WatchStatus;
 type FilterType = 'all' | MediaType;
@@ -246,9 +261,12 @@ function LibraryContent() {
     isLoaded: providersLoaded,
     openProvidersModal,
   } = useUserProviders();
+  const { lists: customLists } = useCustomLists();
   const [, startTransition] = useTransition();
 
   // Read state from URL search params
+  const tabParam = searchParams.get('tab');
+  const isListsTab = tabParam === 'lists';
   const statusParam = (searchParams.get('status') as FilterStatus) || 'all';
   const typeParam = (searchParams.get('type') as FilterType) || 'all';
   const sortParam = (searchParams.get('sort') as SortOption) || 'updated';
@@ -276,6 +294,38 @@ function LibraryContent() {
   );
   const [providersLoading, setProvidersLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Custom list modal states
+  const [listFormOpen, setListFormOpen] = useState(false);
+  const [listFormMode, setListFormMode] = useState<'create' | 'edit'>('create');
+  const [editingList, setEditingList] = useState<CustomList | null>(null);
+  const [listPreset, setListPreset] = useState<CustomListPreset | null>(null);
+  const [addToListMedia, setAddToListMedia] = useState<CustomListMediaInput | null>(null);
+
+  const openCreateListModal = (preset?: CustomListPreset) => {
+    setListFormMode('create');
+    setEditingList(null);
+    setListPreset(preset || null);
+    setListFormOpen(true);
+  };
+
+  const openEditListModal = (list: CustomList) => {
+    setListFormMode('edit');
+    setEditingList(list);
+    setListPreset(null);
+    setListFormOpen(true);
+  };
+
+  const openListsTab = () => {
+    updateUrl({
+      tab: 'lists',
+      status: null,
+      type: null,
+      avail: null,
+      provider: null,
+      q: null,
+    });
+  };
 
   // Undo Toast state
   const [undoToast, setUndoToast] = useState<{
@@ -632,7 +682,7 @@ function LibraryContent() {
     );
   }
 
-  if (!user && items.length === 0) {
+  if (!user && items.length === 0 && customLists.length === 0) {
     return (
       <div className="max-w-3xl mx-auto py-8 sm:py-16 px-4 text-center">
         {/* Brand & Badge */}
@@ -749,30 +799,41 @@ function LibraryContent() {
             <span>{user ? `${displayName}s bibliotek` : 'Ditt bibliotek'}</span>
           </h1>
 
-          {providersLoaded && (
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
             <button
               type="button"
-              onClick={openProvidersModal}
-              className="self-start sm:self-auto inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/50 text-xs font-semibold text-[#ECE9E3] transition-all cursor-pointer shadow-sm"
+              onClick={() => openCreateListModal()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/50 text-xs font-semibold text-[#ECE9E3] transition-all cursor-pointer shadow-sm"
             >
-              <Tv className="w-3.5 h-3.5 text-[#E9A23B]" />
-              <span>{activeProviderIds.length > 0 ? 'Mina tjänster' : 'Välj tjänster'}</span>
-              {activeProviderIds.length > 0 && (
-                <span className="flex items-center -space-x-1.5 pl-0.5">
-                  {activeProviderIds.slice(0, 4).map((pid) => {
-                    const p = getCanonicalProvider(pid);
-                    if (!p) return null;
-                    return <LibraryMiniProviderLogo key={pid} provider={p} isActiveMatch />;
-                  })}
-                  {activeProviderIds.length > 4 && (
-                    <span className="w-5 h-5 rounded-md bg-[#1E2531] border border-[#2B3443] text-[9px] font-bold text-[#ECE9E3] flex items-center justify-center">
-                      +{activeProviderIds.length - 4}
-                    </span>
-                  )}
-                </span>
-              )}
+              <Plus className="w-3.5 h-3.5 text-[#E9A23B]" />
+              <span>Ny lista</span>
             </button>
-          )}
+
+            {providersLoaded && (
+              <button
+                type="button"
+                onClick={openProvidersModal}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/50 text-xs font-semibold text-[#ECE9E3] transition-all cursor-pointer shadow-sm"
+              >
+                <Tv className="w-3.5 h-3.5 text-[#E9A23B]" />
+                <span>{activeProviderIds.length > 0 ? 'Mina tjänster' : 'Välj tjänster'}</span>
+                {activeProviderIds.length > 0 && (
+                  <span className="flex items-center -space-x-1.5 pl-0.5">
+                    {activeProviderIds.slice(0, 4).map((pid) => {
+                      const p = getCanonicalProvider(pid);
+                      if (!p) return null;
+                      return <LibraryMiniProviderLogo key={pid} provider={p} isActiveMatch />;
+                    })}
+                    {activeProviderIds.length > 4 && (
+                      <span className="w-5 h-5 rounded-md bg-[#1E2531] border border-[#2B3443] text-[9px] font-bold text-[#ECE9E3] flex items-center justify-center">
+                        +{activeProviderIds.length - 4}
+                      </span>
+                    )}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Compact Key Stats Row */}
@@ -780,6 +841,8 @@ function LibraryContent() {
           totalTitles={counts.all}
           totalWatchedEpisodes={totalEpisodesCount}
           totalRuntimeMinutes={totalRuntimeMinutes}
+          customListsCount={customLists.length}
+          onListsClick={openListsTab}
         />
 
         {/* Streaming Overview & Subscription Helper */}
@@ -822,6 +885,15 @@ function LibraryContent() {
         activeProviderIds={activeProviderIds}
       />
 
+      {/* 2b. Compact Custom Lists Quick Strip */}
+      {!isListsTab && customLists.length > 0 && (
+        <CustomListsQuickStrip
+          lists={customLists}
+          onCreateList={() => openCreateListModal()}
+          onViewAll={openListsTab}
+        />
+      )}
+
       {/* 3. The Collection — Filterable List & Grid */}
       <section aria-label="Samlingen">
         {/* Sticky Status Tabs with Right Fade on mobile */}
@@ -840,7 +912,7 @@ function LibraryContent() {
                 { id: 'dropped', label: 'Sett delvis', count: counts.dropped, icon: BookmarkCheck },
               ].map((tab) => {
                 const Icon = tab.icon;
-                const isSelected = statusParam === tab.id;
+                const isSelected = !isListsTab && statusParam === tab.id;
 
                 return (
                   <button
@@ -849,7 +921,7 @@ function LibraryContent() {
                     id={`tab-${tab.id}`}
                     aria-selected={isSelected}
                     aria-controls={`panel-${tab.id}`}
-                    onClick={() => updateUrl({ status: tab.id })}
+                    onClick={() => updateUrl({ status: tab.id, tab: null })}
                     className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all focus-visible:ring-2 focus-visible:ring-[#E9A23B] focus-visible:outline-none cursor-pointer flex-shrink-0 ${
                       isSelected
                         ? 'bg-[#E9A23B] text-[#0F1218] shadow-md shadow-[#E9A23B]/20 font-bold'
@@ -868,11 +940,48 @@ function LibraryContent() {
                   </button>
                 );
               })}
+
+              <span className="w-px h-5 bg-[#2B3443] mx-0.5 flex-shrink-0" aria-hidden="true" />
+
+              <button
+                role="tab"
+                id="tab-lists"
+                aria-selected={isListsTab}
+                aria-controls="panel-lists"
+                onClick={openListsTab}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all focus-visible:ring-2 focus-visible:ring-[#E9A23B] focus-visible:outline-none cursor-pointer flex-shrink-0 ${
+                  isListsTab
+                    ? 'bg-[#E9A23B] text-[#0F1218] shadow-md shadow-[#E9A23B]/20 font-bold'
+                    : 'text-[#9EA8B6] hover:text-[#ECE9E3] hover:bg-[#171C25]'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Egna listor</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] ${
+                    isListsTab ? 'bg-[#0F1218]/20 text-[#0F1218] font-black' : 'bg-[#1E2531] text-[#9EA8B6]'
+                  }`}
+                >
+                  {customLists.length}
+                </span>
+              </button>
             </div>
             {/* Visual gradient fade indicating scrollable tabs on small screens */}
             <div className="pointer-events-none absolute right-0 top-0 bottom-1.5 w-8 bg-gradient-to-l from-[#0F1218] to-transparent sm:hidden" />
           </div>
         </div>
+
+        {isListsTab ? (
+          <div className="mt-6" id="panel-lists" role="tabpanel">
+            <CustomListsGallery
+              lists={customLists}
+              libraryItems={items}
+              onCreateList={openCreateListModal}
+              onEditList={openEditListModal}
+            />
+          </div>
+        ) : (
+        <>
 
         {/* Compact Single-Row Toolbar */}
         <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
@@ -1139,6 +1248,11 @@ function LibraryContent() {
                 const itemKey = `${item.media_type}-${item.tmdb_id}`;
                 const avail = availabilityByKey.get(itemKey);
                 const hasProviderData = providersMap[itemKey] !== undefined || !providersLoading;
+                const inListsCount = getListsContainingMedia(
+                  customLists,
+                  item.tmdb_id,
+                  item.media_type
+                ).length;
                 const orderedStreamProviders = avail
                   ? [...avail.matchingActiveProviders, ...avail.otherStreamProviders]
                   : [];
@@ -1302,6 +1416,37 @@ function LibraryContent() {
                             <span>+1</span>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setAddToListMedia({
+                              tmdb_id: item.tmdb_id,
+                              media_type: item.media_type,
+                              title: item.title,
+                              poster_path: item.poster_path,
+                              backdrop_path: item.backdrop_path,
+                            });
+                          }}
+                          title={
+                            inListsCount > 0
+                              ? `I ${inListsCount} ${inListsCount === 1 ? 'lista' : 'listor'} – hantera`
+                              : 'Lägg i egen lista'
+                          }
+                          aria-label={`Lägg ${item.title} i egen lista`}
+                          className={`flex-shrink-0 h-7 w-7 rounded-xl border transition-all flex items-center justify-center cursor-pointer ${
+                            inListsCount > 0
+                              ? 'bg-[#E9A23B]/15 text-[#E9A23B] border-[#E9A23B]/45 hover:bg-[#E9A23B]/25'
+                              : 'bg-[#0F1218]/60 hover:bg-[#E9A23B]/15 text-[#8D97A8] hover:text-[#E9A23B] border-[#2B3443] hover:border-[#E9A23B]/40'
+                          }`}
+                        >
+                          {inListsCount > 0 ? (
+                            <ListChecks className="w-3.5 h-3.5" />
+                          ) : (
+                            <ListPlus className="w-3.5 h-3.5" />
+                          )}
+                        </button>
                         <Link
                           href={`/${item.media_type}/${item.tmdb_id}#liknande`}
                           title={`Hitta titlar som liknar ${item.title}`}
@@ -1331,6 +1476,11 @@ function LibraryContent() {
                 const itemKey = `${item.media_type}-${item.tmdb_id}`;
                 const avail = availabilityByKey.get(itemKey);
                 const hasProviderData = providersMap[itemKey] !== undefined || !providersLoading;
+                const inListsCount = getListsContainingMedia(
+                  customLists,
+                  item.tmdb_id,
+                  item.media_type
+                ).length;
 
                 const listAvailabilityPill =
                   hasProviderData && avail ? (
@@ -1446,6 +1596,40 @@ function LibraryContent() {
 
                     {/* Right: Actions */}
                     <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setAddToListMedia({
+                            tmdb_id: item.tmdb_id,
+                            media_type: item.media_type,
+                            title: item.title,
+                            poster_path: item.poster_path,
+                            backdrop_path: item.backdrop_path,
+                          });
+                        }}
+                        title={
+                          inListsCount > 0
+                            ? `I ${inListsCount} ${inListsCount === 1 ? 'lista' : 'listor'} – hantera`
+                            : 'Lägg i egen lista'
+                        }
+                        aria-label={`Lägg ${item.title} i egen lista`}
+                        className={`h-8 px-2.5 rounded-xl border text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          inListsCount > 0
+                            ? 'bg-[#E9A23B]/15 text-[#E9A23B] border-[#E9A23B]/45 hover:bg-[#E9A23B]/25'
+                            : 'bg-[#0F1218]/60 hover:bg-[#E9A23B]/15 text-[#8D97A8] hover:text-[#E9A23B] border-[#2B3443] hover:border-[#E9A23B]/40'
+                        }`}
+                      >
+                        {inListsCount > 0 ? (
+                          <ListChecks className="w-3.5 h-3.5" />
+                        ) : (
+                          <ListPlus className="w-3.5 h-3.5" />
+                        )}
+                        {inListsCount > 0 && (
+                          <span className="text-[11px] font-bold">{inListsCount}</span>
+                        )}
+                      </button>
                       <Link
                         href={`/${item.media_type}/${item.tmdb_id}#liknande`}
                         title={`Hitta titlar som liknar ${item.title}`}
@@ -1520,7 +1704,30 @@ function LibraryContent() {
             </div>
           </div>
         )}
+        </>
+        )}
       </section>
+
+      {/* Custom List Create/Edit Modal */}
+      <CustomListFormModal
+        isOpen={listFormOpen}
+        onClose={() => setListFormOpen(false)}
+        mode={listFormMode}
+        initialList={editingList}
+        initialPreset={listPreset}
+        onSaved={(saved) => {
+          if (listFormMode === 'create') {
+            router.push(`/library/lists/${saved.id}`);
+          }
+        }}
+      />
+
+      {/* Quick Add-to-List Modal for Library Items */}
+      <AddToListModal
+        isOpen={Boolean(addToListMedia)}
+        onClose={() => setAddToListMedia(null)}
+        media={addToListMedia}
+      />
     </div>
   );
 }
