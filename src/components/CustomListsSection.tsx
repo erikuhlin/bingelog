@@ -6,7 +6,6 @@ import {
   Plus,
   Trophy,
   Layers,
-  ChevronRight,
   Search,
   Star,
   Pencil,
@@ -56,79 +55,6 @@ function formatBreakdown(movies: number, tv: number): string {
   if (movies > 0) parts.push(`${movies} ${movies === 1 ? 'film' : 'filmer'}`);
   if (tv > 0) parts.push(`${tv} ${tv === 1 ? 'serie' : 'serier'}`);
   return parts.length > 0 ? parts.join(' · ') : 'Tom lista';
-}
-
-interface CustomListsQuickStripProps {
-  lists: CustomList[];
-  onViewAll: () => void;
-}
-
-export function CustomListsQuickStrip({
-  lists,
-  onViewAll,
-}: CustomListsQuickStripProps) {
-  if (lists.length === 0) return null;
-
-  return (
-    <section aria-label="Mina listor" className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Layers className="w-4 h-4 text-[#E9A23B] flex-shrink-0" />
-          <h2 className="text-sm sm:text-base font-bold text-[#ECE9E3] tracking-tight truncate">
-            Mina listor
-          </h2>
-          <span className="px-1.5 py-0.5 rounded-md bg-[#1E2531] border border-[#2B3443] text-[10px] font-bold text-[#8D97A8]">
-            {lists.length}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={onViewAll}
-          className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#E9A23B] hover:text-[#F2B04E] transition-colors cursor-pointer flex-shrink-0"
-        >
-          <span>Visa alla</span>
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      <div className="flex items-stretch gap-3 overflow-x-auto pb-1.5 scrollbar-none">
-        {lists.map((list) => (
-          <Link
-            key={list.id}
-            href={`/library/lists/${list.id}`}
-            className="group w-56 sm:w-60 flex-shrink-0 rounded-2xl bg-[#171C25] border border-[#2B3443] hover:border-[#E9A23B]/60 p-2.5 flex items-center gap-3 transition-all shadow-sm"
-          >
-            <CustomListCover list={list} variant="mini" />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-[#ECE9E3] group-hover:text-[#E9A23B] truncate transition-colors">
-                {list.title}
-              </p>
-              <div className="flex items-center gap-1.5 mt-1 text-[10px]">
-                <span
-                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md font-semibold border ${
-                    list.is_ranked
-                      ? 'bg-[#E9A23B]/12 text-[#E9A23B] border-[#E9A23B]/30'
-                      : 'bg-[#6FA98A]/12 text-[#6FA98A] border-[#6FA98A]/30'
-                  }`}
-                >
-                  {list.is_ranked ? (
-                    <Trophy className="w-2.5 h-2.5" />
-                  ) : (
-                    <Layers className="w-2.5 h-2.5" />
-                  )}
-                  <span>{list.is_ranked ? 'Topp' : 'Samling'}</span>
-                </span>
-                <span className="text-[#8D97A8] truncate">
-                  {list.items.length} {list.items.length === 1 ? 'titel' : 'titlar'}
-                </span>
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
-    </section>
-  );
 }
 
 interface CustomListsGalleryProps {

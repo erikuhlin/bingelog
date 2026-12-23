@@ -25,6 +25,10 @@ import {
   ListPlus,
   ListChecks,
   ChevronRight,
+  SlidersHorizontal,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   getUserMediaList,
@@ -62,10 +66,7 @@ import LibraryStatsHeader from '@/components/LibraryStatsHeader';
 import ContinueWatchingRow, { SeriesMetaInfo } from '@/components/ContinueWatchingRow';
 import StreamingOverviewSection from '@/components/StreamingOverviewSection';
 import StatusSelector from '@/components/StatusSelector';
-import {
-  CustomListsQuickStrip,
-  CustomListsGallery,
-} from '@/components/CustomListsSection';
+import { CustomListsGallery } from '@/components/CustomListsSection';
 import CustomListFormModal, {
   CustomListPreset,
 } from '@/components/CustomListFormModal';
@@ -289,6 +290,7 @@ function LibraryContent() {
   const [totalEpisodesCount, setTotalEpisodesCount] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState(queryParam);
   const [isSearchOpen, setIsSearchOpen] = useState(Boolean(queryParam));
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [seriesMeta, setSeriesMeta] = useState<Record<number, SeriesMetaInfo>>({});
   const [providersMap, setProvidersMap] = useState<Record<string, LibraryProviderInfo>>(() =>
     getCachedLibraryProviders()
@@ -699,6 +701,21 @@ function LibraryContent() {
   }
   const averageRating = ratedCount > 0 ? ratingSum / ratedCount : null;
 
+  const activeSecondaryFilterCount =
+    (typeParam !== 'all' ? 1 : 0) +
+    (providersLoaded && activeProviderIds.length > 0 && availParam !== 'all' ? 1 : 0) +
+    (selectedProviderId !== null ? 1 : 0);
+
+  const showTypeChip = !isFilterPanelOpen && typeParam !== 'all';
+  const showAvailChip =
+    !isFilterPanelOpen &&
+    providersLoaded &&
+    activeProviderIds.length > 0 &&
+    availParam !== 'all';
+  const showProviderChip = Boolean(selectedProviderInfo);
+  const collapsedChipCount =
+    (showTypeChip ? 1 : 0) + (showAvailChip ? 1 : 0) + (showProviderChip ? 1 : 0);
+
   if (authLoading || isLoading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[50vh] text-[#8D97A8]">
@@ -863,8 +880,78 @@ function LibraryContent() {
           </div>
         </div>
 
-        {/* Streaming Overview & Subscription Helper */}
-        <div className="mt-4">
+        {/* Top-Level Section Switcher: Titlar vs Egna listor */}
+        <div
+          role="tablist"
+          aria-label="Bibliotekssektioner"
+          className="mt-4 bg-[#171C25] p-1 rounded-2xl border border-[#2B3443] grid grid-cols-2 sm:inline-grid sm:w-auto gap-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="section-tab-titles"
+            aria-selected={!isListsTab}
+            aria-controls="panel-titles"
+            onClick={() => updateUrl({ tab: null })}
+            className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm whitespace-nowrap transition-all focus-visible:ring-2 focus-visible:ring-[#E9A23B] focus-visible:outline-none cursor-pointer ${
+              !isListsTab
+                ? 'bg-[#1E2531] text-[#ECE9E3] border border-[#E9A23B]/45 shadow-sm font-bold'
+                : 'border border-transparent text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#1E2531]/50 font-semibold'
+            }`}
+          >
+            <Bookmark className={`w-4 h-4 ${!isListsTab ? 'text-[#E9A23B]' : 'text-[#8D97A8]'}`} />
+            <span>Titlar</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                !isListsTab
+                  ? 'bg-[#E9A23B]/15 text-[#E9A23B]'
+                  : 'bg-[#0F1218]/60 text-[#8D97A8]'
+              }`}
+            >
+              {counts.all}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            id="section-tab-lists"
+            aria-selected={isListsTab}
+            aria-controls="panel-lists"
+            onClick={openListsTab}
+            className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm whitespace-nowrap transition-all focus-visible:ring-2 focus-visible:ring-[#E9A23B] focus-visible:outline-none cursor-pointer ${
+              isListsTab
+                ? 'bg-[#1E2531] text-[#ECE9E3] border border-[#E9A23B]/45 shadow-sm font-bold'
+                : 'border border-transparent text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#1E2531]/50 font-semibold'
+            }`}
+          >
+            <Layers className={`w-4 h-4 ${isListsTab ? 'text-[#E9A23B]' : 'text-[#8D97A8]'}`} />
+            <span>Egna listor</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                isListsTab
+                  ? 'bg-[#E9A23B]/15 text-[#E9A23B]'
+                  : 'bg-[#0F1218]/60 text-[#8D97A8]'
+              }`}
+            >
+              {customLists.length}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {isListsTab ? (
+        <section id="panel-lists" role="tabpanel" aria-label="Egna listor">
+          <CustomListsGallery
+            lists={customLists}
+            libraryItems={items}
+            onCreateList={openCreateListModal}
+            onEditList={openEditListModal}
+          />
+        </section>
+      ) : (
+        <div id="panel-titles" role="tabpanel" className="space-y-8">
+          {/* Streaming Overview & Subscription Helper */}
           <StreamingOverviewSection
             items={items}
             providersMap={providersMap}
@@ -891,327 +978,421 @@ function LibraryContent() {
               });
             }}
           />
-        </div>
-      </div>
 
-      {/* 2. "Fortsätt titta" & "Väntar på ny säsong" */}
-      <ContinueWatchingRow
-        items={items}
-        seriesMeta={seriesMeta}
-        onMarkNextWatched={handleMarkNextWatched}
-        providersMap={providersMap}
-        activeProviderIds={activeProviderIds}
-      />
+          {/* 2. "Fortsätt titta" & "Väntar på ny säsong" */}
+          <ContinueWatchingRow
+            items={items}
+            seriesMeta={seriesMeta}
+            onMarkNextWatched={handleMarkNextWatched}
+            providersMap={providersMap}
+            activeProviderIds={activeProviderIds}
+          />
 
-      {/* 2b. Compact Custom Lists Quick Strip */}
-      {!isListsTab && customLists.length > 0 && (
-        <CustomListsQuickStrip
-          lists={customLists}
-          onViewAll={openListsTab}
-        />
-      )}
-
-      {/* 3. The Collection — Filterable List & Grid */}
-      <section aria-label="Samlingen">
-        {/* Sticky Status Tabs with Right Fade on mobile */}
-        <div className="sticky top-16 z-30 bg-[#0F1218]/95 backdrop-blur-md pt-2 pb-1 border-b border-[#2B3443]">
-          <div className="relative">
-            <div
-              role="tablist"
-              aria-label="Statusfilter"
-              className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none"
-            >
-              {[
-                { id: 'all', label: 'Alla', count: counts.all, icon: Sparkles },
-                { id: 'watching', label: 'Tittar på', count: counts.watching, icon: Eye },
-                { id: 'watchlist', label: 'Vill se', count: counts.watchlist, icon: Bookmark },
-                { id: 'completed', label: 'Har sett', count: counts.completed, icon: CheckCircle2 },
-                { id: 'dropped', label: 'Sett delvis', count: counts.dropped, icon: BookmarkCheck },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const isSelected = !isListsTab && statusParam === tab.id;
-
-                return (
-                  <button
-                    key={tab.id}
-                    role="tab"
-                    id={`tab-${tab.id}`}
-                    aria-selected={isSelected}
-                    aria-controls={`panel-${tab.id}`}
-                    onClick={() => updateUrl({ status: tab.id, tab: null })}
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all focus-visible:ring-2 focus-visible:ring-[#E9A23B] focus-visible:outline-none cursor-pointer flex-shrink-0 ${
-                      isSelected
-                        ? 'bg-[#E9A23B] text-[#0F1218] shadow-md shadow-[#E9A23B]/20 font-bold'
-                        : 'text-[#9EA8B6] hover:text-[#ECE9E3] hover:bg-[#171C25]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{tab.label}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] ${
-                        isSelected ? 'bg-[#0F1218]/20 text-[#0F1218] font-black' : 'bg-[#1E2531] text-[#9EA8B6]'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-
-              <span className="w-px h-5 bg-[#2B3443] mx-0.5 flex-shrink-0" aria-hidden="true" />
-
-              <button
-                role="tab"
-                id="tab-lists"
-                aria-selected={isListsTab}
-                aria-controls="panel-lists"
-                onClick={openListsTab}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all focus-visible:ring-2 focus-visible:ring-[#E9A23B] focus-visible:outline-none cursor-pointer flex-shrink-0 ${
-                  isListsTab
-                    ? 'bg-[#E9A23B] text-[#0F1218] shadow-md shadow-[#E9A23B]/20 font-bold'
-                    : 'text-[#9EA8B6] hover:text-[#ECE9E3] hover:bg-[#171C25]'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Egna listor</span>
-                <span
-                  className={`px-1.5 py-0.5 rounded-md text-[10px] ${
-                    isListsTab ? 'bg-[#0F1218]/20 text-[#0F1218] font-black' : 'bg-[#1E2531] text-[#9EA8B6]'
-                  }`}
+          {/* 3. The Collection — Filterable List & Grid */}
+          <section aria-label="Samlingen">
+            {/* Sticky Status Tabs with Right Fade on mobile */}
+            <div className="sticky top-16 z-30 bg-[#0F1218]/95 backdrop-blur-md pt-2 pb-1 border-b border-[#2B3443]">
+              <div className="relative">
+                <div
+                  role="tablist"
+                  aria-label="Statusfilter"
+                  className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none"
                 >
-                  {customLists.length}
-                </span>
-              </button>
-            </div>
-            {/* Visual gradient fade indicating scrollable tabs on small screens */}
-            <div className="pointer-events-none absolute right-0 top-0 bottom-1.5 w-8 bg-gradient-to-l from-[#0F1218] to-transparent sm:hidden" />
-          </div>
-        </div>
+                  {[
+                    { id: 'all', label: 'Alla', count: counts.all, icon: Sparkles },
+                    { id: 'watching', label: 'Tittar på', count: counts.watching, icon: Eye },
+                    { id: 'watchlist', label: 'Vill se', count: counts.watchlist, icon: Bookmark },
+                    { id: 'completed', label: 'Har sett', count: counts.completed, icon: CheckCircle2 },
+                    { id: 'dropped', label: 'Sett delvis', count: counts.dropped, icon: BookmarkCheck },
+                  ].map((tab) => {
+                    const Icon = tab.icon;
+                    const isSelected = statusParam === tab.id;
 
-        {isListsTab ? (
-          <div className="mt-6" id="panel-lists" role="tabpanel">
-            <CustomListsGallery
-              lists={customLists}
-              libraryItems={items}
-              onCreateList={openCreateListModal}
-              onEditList={openEditListModal}
-            />
-          </div>
-        ) : (
-        <>
-
-        {/* Compact Single-Row Toolbar */}
-        <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-          {/* Left: Type / Format chips */}
-          <div className="flex items-center gap-1 bg-[#171C25] p-1 rounded-xl border border-[#2B3443] self-start">
-            <button
-              type="button"
-              onClick={() => updateUrl({ type: 'all' })}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                typeParam === 'all'
-                  ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
-                  : 'text-[#9EA8B6] hover:text-[#ECE9E3]'
-              }`}
-            >
-              Alla
-            </button>
-            <button
-              type="button"
-              onClick={() => updateUrl({ type: 'tv' })}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                typeParam === 'tv'
-                  ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
-                  : 'text-[#9EA8B6] hover:text-[#ECE9E3]'
-              }`}
-            >
-              <Tv className={`w-3.5 h-3.5 ${typeParam === 'tv' ? 'text-[#0F1218]' : 'text-[#6FA98A]'}`} />
-              <span>Serier</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => updateUrl({ type: 'movie' })}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                typeParam === 'movie'
-                  ? 'bg-[#E9A23B] text-[#0F1218] font-bold shadow-sm'
-                  : 'text-[#9EA8B6] hover:text-[#ECE9E3]'
-              }`}
-            >
-              <Film className={`w-3.5 h-3.5 ${typeParam === 'movie' ? 'text-[#0F1218]' : 'text-[#E9A23B]'}`} />
-              <span>Filmer</span>
-            </button>
-          </div>
-
-          {/* Right: Expandable Search, Sort, View Toggle */}
-          <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
-            {/* Expandable Search Input / Button */}
-            <div className="relative flex items-center">
-              {isSearchOpen ? (
-                <div className="flex items-center relative animate-in fade-in zoom-in-95 duration-150">
-                  <Search className="w-3.5 h-3.5 text-[#9EA8B6] absolute left-2.5 pointer-events-none" />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      updateUrl({ q: e.target.value || null });
-                    }}
-                    placeholder="Filtrera sparade..."
-                    style={{ fontSize: '16px' }}
-                    className="w-40 sm:w-48 bg-[#171C25] border border-[#E9A23B]/60 rounded-xl pl-8 pr-7 py-1 text-xs text-[#ECE9E3] placeholder-[#9EA8B6] focus:outline-none"
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsSearchOpen(false);
-                      setSearchQuery('');
-                      updateUrl({ q: null });
-                    }}
-                    className="absolute right-2 text-[#9EA8B6] hover:text-[#ECE9E3] p-0.5"
-                    title="Stäng sök"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                    return (
+                      <button
+                        key={tab.id}
+                        role="tab"
+                        id={`tab-${tab.id}`}
+                        aria-selected={isSelected}
+                        aria-controls={`panel-${tab.id}`}
+                        onClick={() => updateUrl({ status: tab.id })}
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all focus-visible:ring-2 focus-visible:ring-[#E9A23B] focus-visible:outline-none cursor-pointer flex-shrink-0 ${
+                          isSelected
+                            ? 'bg-[#E9A23B] text-[#0F1218] shadow-md shadow-[#E9A23B]/20 font-bold'
+                            : 'text-[#9EA8B6] hover:text-[#ECE9E3] hover:bg-[#171C25]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{tab.label}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[10px] ${
+                            isSelected ? 'bg-[#0F1218]/20 text-[#0F1218] font-black' : 'bg-[#1E2531] text-[#9EA8B6]'
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              ) : (
+                {/* Visual gradient fade indicating scrollable tabs on small screens */}
+                <div className="pointer-events-none absolute right-0 top-0 bottom-1.5 w-8 bg-gradient-to-l from-[#0F1218] to-transparent sm:hidden" />
+              </div>
+            </div>
+
+            {/* Compact Single-Row Toolbar */}
+            <div className="mt-4 flex items-center justify-between gap-2 text-xs">
+              {/* Left: Filter Panel Toggle & Search Toggle */}
+              <div className="flex items-center gap-1.5 min-w-0">
                 <button
                   type="button"
+                  aria-expanded={isFilterPanelOpen}
+                  aria-controls="library-filter-panel"
+                  onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    isFilterPanelOpen || activeSecondaryFilterCount > 0
+                      ? 'bg-[#1E2531] text-[#ECE9E3] border-[#E9A23B]/50'
+                      : 'bg-[#171C25] text-[#9EA8B6] border-[#2B3443] hover:text-[#ECE9E3] hover:border-[#364154]'
+                  }`}
+                >
+                  <SlidersHorizontal
+                    className={`w-3.5 h-3.5 ${
+                      isFilterPanelOpen || activeSecondaryFilterCount > 0
+                        ? 'text-[#E9A23B]'
+                        : 'text-[#8D97A8]'
+                    }`}
+                  />
+                  <span>Filter</span>
+                  {activeSecondaryFilterCount > 0 && (
+                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#E9A23B] text-[#0F1218] text-[10px] font-black inline-flex items-center justify-center leading-none">
+                      {activeSecondaryFilterCount}
+                    </span>
+                  )}
+                  {isFilterPanelOpen ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-[#8D97A8]" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-[#8D97A8]" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  aria-label="Sök i biblioteket"
+                  aria-expanded={isSearchOpen}
                   onClick={() => {
-                    setIsSearchOpen(true);
-                    setTimeout(() => searchInputRef.current?.focus(), 50);
+                    if (isSearchOpen) {
+                      setIsSearchOpen(false);
+                    } else {
+                      setIsSearchOpen(true);
+                      setTimeout(() => searchInputRef.current?.focus(), 50);
+                    }
                   }}
-                  title="Filtrera bland sparade"
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors cursor-pointer ${
-                    searchQuery
-                      ? 'bg-[#E9A23B]/20 text-[#E9A23B] border-[#E9A23B]/50'
-                      : 'bg-[#171C25] text-[#9EA8B6] border-[#2B3443] hover:text-[#ECE9E3]'
+                  title="Sök bland sparade"
+                  className={`inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer flex-shrink-0 ${
+                    isSearchOpen || searchQuery
+                      ? 'bg-[#E9A23B]/15 text-[#E9A23B] border-[#E9A23B]/50'
+                      : 'bg-[#171C25] text-[#9EA8B6] border-[#2B3443] hover:text-[#ECE9E3] hover:border-[#364154]'
                   }`}
                 >
                   <Search className="w-3.5 h-3.5" />
-                  {searchQuery && <span className="text-[11px] truncate max-w-[80px]">{searchQuery}</span>}
                 </button>
-              )}
+              </div>
+
+              {/* Right: Explicit Sort Control & View Toggle */}
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <div className="relative flex items-center bg-[#171C25] hover:bg-[#1E2531] border border-[#2B3443] hover:border-[#E9A23B]/40 rounded-xl transition-colors">
+                  <ArrowUpDown className="w-3.5 h-3.5 text-[#E9A23B] absolute left-2.5 pointer-events-none" />
+                  <select
+                    aria-label="Sortera biblioteket"
+                    value={sortParam}
+                    onChange={(e) => updateUrl({ sort: e.target.value })}
+                    className="appearance-none bg-transparent pl-8 pr-7 py-1.5 text-xs font-semibold text-[#ECE9E3] focus:outline-none cursor-pointer"
+                  >
+                    <option value="updated" className="bg-[#171C25] text-[#ECE9E3]">
+                      Sortera: Senast
+                    </option>
+                    <option value="rating" className="bg-[#171C25] text-[#ECE9E3]">
+                      Sortera: Betyg
+                    </option>
+                    <option value="title" className="bg-[#171C25] text-[#ECE9E3]">
+                      Sortera: A–Ö
+                    </option>
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#8D97A8] absolute right-2 pointer-events-none" />
+                </div>
+
+                {/* View Mode Toggle (Grid vs List) */}
+                <div className="flex items-center gap-0.5 bg-[#171C25] p-0.5 rounded-xl border border-[#2B3443] flex-shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={viewParam === 'grid'}
+                    aria-label="Rutnätsvy"
+                    onClick={() => updateUrl({ view: 'grid' })}
+                    className={`p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-[#E9A23B] cursor-pointer ${
+                      viewParam === 'grid' ? 'bg-[#1E2531] text-[#E9A23B]' : 'text-[#9EA8B6] hover:text-[#ECE9E3]'
+                    }`}
+                    title="Rutnät"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewParam === 'list'}
+                    aria-label="Listvy"
+                    onClick={() => updateUrl({ view: 'list' })}
+                    className={`p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-[#E9A23B] cursor-pointer ${
+                      viewParam === 'list' ? 'bg-[#1E2531] text-[#E9A23B]' : 'text-[#9EA8B6] hover:text-[#ECE9E3]'
+                    }`}
+                    title="Lista"
+                  >
+                    <List className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* Sort Dropdown */}
-            <div className="flex items-center gap-1.5">
-              <select
-                value={sortParam}
-                onChange={(e) => updateUrl({ sort: e.target.value })}
-                className="bg-[#171C25] border border-[#2B3443] rounded-xl px-2.5 py-1.5 text-xs text-[#ECE9E3] focus:outline-none focus:border-[#E9A23B] cursor-pointer"
-              >
-                <option value="updated">Senast sedd/ändrad</option>
-                <option value="rating">Mitt betyg (högst)</option>
-                <option value="title">Titel (A–Ö)</option>
-              </select>
-            </div>
-
-            {/* View Mode Toggle (Grid vs List) */}
-            <div className="flex items-center gap-1 bg-[#171C25] p-0.5 rounded-xl border border-[#2B3443] flex-shrink-0">
-              <button
-                type="button"
-                aria-pressed={viewParam === 'grid'}
-                aria-label="Rutnätsvy"
-                onClick={() => updateUrl({ view: 'grid' })}
-                className={`p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-[#E9A23B] cursor-pointer ${
-                  viewParam === 'grid' ? 'bg-[#1E2531] text-[#E9A23B]' : 'text-[#9EA8B6] hover:text-[#ECE9E3]'
-                }`}
-                title="Rutnät"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewParam === 'list'}
-                aria-label="Listvy"
-                onClick={() => updateUrl({ view: 'list' })}
-                className={`p-1.5 rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-[#E9A23B] cursor-pointer ${
-                  viewParam === 'list' ? 'bg-[#1E2531] text-[#E9A23B]' : 'text-[#9EA8B6] hover:text-[#ECE9E3]'
-                }`}
-                title="Lista"
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Streaming Availability Filter Pills (when active services selected) */}
-        {providersLoaded && activeProviderIds.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-            <button
-              type="button"
-              onClick={() => updateUrl({ avail: null, provider: null })}
-              className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
-                availParam === 'all' && selectedProviderId === null
-                  ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] font-bold shadow-sm'
-                  : 'bg-[#171C25] text-[#9EA8B6] border-[#2B3443] hover:text-[#ECE9E3]'
-              }`}
-            >
-              Alla ({baseFiltered.length})
-            </button>
-
-            <button
-              type="button"
-              onClick={() => updateUrl({ avail: 'watchable', provider: null })}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
-                availParam === 'watchable' && selectedProviderId === null
-                  ? 'bg-[#6FA98A] text-[#0F1218] border-[#6FA98A] font-bold shadow-sm'
-                  : 'bg-[#171C25] text-[#6FA98A] border-[#2B3443] hover:border-[#6FA98A]/50'
-              }`}
-            >
-              <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Kan ses nu ({watchableCount})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => updateUrl({ avail: 'other', provider: null })}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
-                availParam === 'other' && selectedProviderId === null
-                  ? 'bg-[#E9A23B] text-[#0F1218] border-[#E9A23B] font-bold shadow-sm'
-                  : 'bg-[#171C25] text-[#E9A23B] border-[#2B3443] hover:border-[#E9A23B]/50'
-              }`}
-            >
-              <Lock className="w-3 h-3" />
-              <span>Annan tjänst ({otherServiceCount})</span>
-            </button>
-
-            {restAvailabilityCount > 0 && (
-              <button
-                type="button"
-                onClick={() => updateUrl({ avail: 'unavailable', provider: null })}
-                className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
-                  availParam === 'unavailable' && selectedProviderId === null
-                    ? 'bg-[#1E2531] text-[#ECE9E3] border-[#E9A23B] font-bold'
-                    : 'bg-[#171C25] text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
-                }`}
-              >
-                Övrigt / ej på streaming ({restAvailabilityCount})
-              </button>
+            {/* Expandable Full-Width Search Input */}
+            {isSearchOpen && (
+              <div className="mt-2.5 relative flex items-center animate-in fade-in slide-in-from-top-1 duration-150">
+                <Search className="w-4 h-4 text-[#8D97A8] absolute left-3 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    updateUrl({ q: e.target.value || null });
+                  }}
+                  placeholder="Sök titel i biblioteket..."
+                  style={{ fontSize: '16px' }}
+                  className="w-full bg-[#171C25] border border-[#E9A23B]/60 rounded-xl pl-9 pr-9 py-2 text-xs text-[#ECE9E3] placeholder-[#8D97A8] focus:outline-none"
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSearchOpen(false);
+                    setSearchQuery('');
+                    updateUrl({ q: null });
+                  }}
+                  aria-label="Stäng sök"
+                  className="absolute right-2.5 text-[#8D97A8] hover:text-[#ECE9E3] p-1 cursor-pointer"
+                  title="Stäng sök"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             )}
-          </div>
-        )}
 
-        {/* Active Provider Filter Chip */}
-        {selectedProviderInfo && (
-          <div className="mt-3 flex items-center gap-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1E2531] border border-[#E9A23B]/50 text-xs text-[#ECE9E3] shadow-sm">
-              <span className="text-[#8D97A8]">Visar titlar på:</span>
-              <LibraryInlineLogo provider={selectedProviderInfo} />
-              <span className="font-bold">{selectedProviderInfo.provider_name}</span>
-              <button
-                type="button"
-                onClick={() => updateUrl({ provider: null, avail: null })}
-                aria-label="Rensa tjänstfilter"
-                className="ml-1 p-0.5 rounded-md text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#2B3443] transition-colors cursor-pointer"
+            {/* Collapsible Structured Filter Panel */}
+            {isFilterPanelOpen && (
+              <div
+                id="library-filter-panel"
+                className="mt-2.5 p-3.5 sm:p-4 rounded-2xl bg-[#171C25] border border-[#2B3443] space-y-3.5 text-xs animate-in fade-in slide-in-from-top-1 duration-150"
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
+                {/* Format Group */}
+                <div className="space-y-2">
+                  <span className="block text-[11px] font-bold uppercase tracking-wider text-[#8D97A8]">
+                    Format
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => updateUrl({ type: 'all' })}
+                      className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                        typeParam === 'all'
+                          ? 'bg-[#1E2531] text-[#ECE9E3] border-[#364154]'
+                          : 'bg-[#0F1218]/60 text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
+                      }`}
+                    >
+                      Alla
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateUrl({ type: 'tv' })}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                        typeParam === 'tv'
+                          ? 'bg-[#6FA98A]/15 text-[#6FA98A] border-[#6FA98A]/50'
+                          : 'bg-[#0F1218]/60 text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
+                      }`}
+                    >
+                      <Tv className={`w-3.5 h-3.5 ${typeParam === 'tv' ? 'text-[#6FA98A]' : 'text-[#8D97A8]'}`} />
+                      <span>Serier</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateUrl({ type: 'movie' })}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                        typeParam === 'movie'
+                          ? 'bg-[#E9A23B]/15 text-[#E9A23B] border-[#E9A23B]/50'
+                          : 'bg-[#0F1218]/60 text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
+                      }`}
+                    >
+                      <Film className={`w-3.5 h-3.5 ${typeParam === 'movie' ? 'text-[#E9A23B]' : 'text-[#8D97A8]'}`} />
+                      <span>Filmer</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Streaming Group */}
+                {providersLoaded && activeProviderIds.length > 0 && (
+                  <div className="pt-3 border-t border-[#2B3443]/60 space-y-2">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-[#8D97A8]">
+                      Streaming
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateUrl({ avail: null, provider: null })}
+                        className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                          availParam === 'all' && selectedProviderId === null
+                            ? 'bg-[#1E2531] text-[#ECE9E3] border-[#364154]'
+                            : 'bg-[#0F1218]/60 text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
+                        }`}
+                      >
+                        Alla ({baseFiltered.length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => updateUrl({ avail: 'watchable', provider: null })}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                          availParam === 'watchable' && selectedProviderId === null
+                            ? 'bg-[#6FA98A]/15 text-[#6FA98A] border-[#6FA98A]/50'
+                            : 'bg-[#0F1218]/60 text-[#8D97A8] border-[#2B3443] hover:text-[#6FA98A]'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        <span>Kan ses nu ({watchableCount})</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => updateUrl({ avail: 'other', provider: null })}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                          availParam === 'other' && selectedProviderId === null
+                            ? 'bg-[#E9A23B]/15 text-[#E9A23B] border-[#E9A23B]/50'
+                            : 'bg-[#0F1218]/60 text-[#8D97A8] border-[#2B3443] hover:text-[#E9A23B]'
+                        }`}
+                      >
+                        <Lock className="w-3 h-3" />
+                        <span>Annan tjänst ({otherServiceCount})</span>
+                      </button>
+
+                      {restAvailabilityCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => updateUrl({ avail: 'unavailable', provider: null })}
+                          className={`px-3 py-1.5 rounded-xl font-semibold border transition-all cursor-pointer ${
+                            availParam === 'unavailable' && selectedProviderId === null
+                              ? 'bg-[#1E2531] text-[#ECE9E3] border-[#364154]'
+                              : 'bg-[#0F1218]/60 text-[#8D97A8] border-[#2B3443] hover:text-[#ECE9E3]'
+                          }`}
+                        >
+                          Ej på streaming ({restAvailabilityCount})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Panel Footer when secondary filters are active */}
+                {activeSecondaryFilterCount > 0 && (
+                  <div className="pt-3 border-t border-[#2B3443]/60 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-[#8D97A8]">
+                      Visar <strong className="text-[#ECE9E3]">{sorted.length}</strong>{' '}
+                      {sorted.length === 1 ? 'titel' : 'titlar'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateUrl({ type: null, avail: null, provider: null })}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#E9A23B] hover:bg-[#E9A23B]/10 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Rensa filter</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Active Filter Summary Chips */}
+            {collapsedChipCount > 0 && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                {showTypeChip && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-semibold ${
+                      typeParam === 'tv'
+                        ? 'bg-[#6FA98A]/12 text-[#6FA98A] border-[#6FA98A]/35'
+                        : 'bg-[#E9A23B]/12 text-[#E9A23B] border-[#E9A23B]/35'
+                    }`}
+                  >
+                    <span>{typeParam === 'tv' ? 'Serier' : 'Filmer'}</span>
+                    <button
+                      type="button"
+                      onClick={() => updateUrl({ type: null })}
+                      aria-label="Rensa formatfilter"
+                      className="p-0.5 rounded hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+
+                {showAvailChip && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-semibold ${
+                      availParam === 'watchable'
+                        ? 'bg-[#6FA98A]/12 text-[#6FA98A] border-[#6FA98A]/35'
+                        : availParam === 'other'
+                        ? 'bg-[#E9A23B]/12 text-[#E9A23B] border-[#E9A23B]/35'
+                        : 'bg-[#1E2531] text-[#ECE9E3] border-[#364154]'
+                    }`}
+                  >
+                    <span>
+                      {availParam === 'watchable'
+                        ? 'Kan ses nu'
+                        : availParam === 'other'
+                        ? 'Annan tjänst'
+                        : 'Ej på streaming'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateUrl({ avail: null })}
+                      aria-label="Rensa streamingfilter"
+                      className="p-0.5 rounded hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+
+                {selectedProviderInfo && (
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#1E2531] border border-[#E9A23B]/50 text-[#ECE9E3] shadow-sm">
+                    <LibraryInlineLogo provider={selectedProviderInfo} />
+                    <span className="font-bold">{selectedProviderInfo.provider_name}</span>
+                    <button
+                      type="button"
+                      onClick={() => updateUrl({ provider: null, avail: null })}
+                      aria-label="Rensa tjänstfilter"
+                      className="p-0.5 rounded text-[#8D97A8] hover:text-[#ECE9E3] hover:bg-[#2B3443] transition-colors cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+
+                {collapsedChipCount >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => updateUrl({ type: null, avail: null, provider: null })}
+                    className="px-2 py-1 text-[11px] font-semibold text-[#8D97A8] hover:text-[#E9A23B] transition-colors cursor-pointer"
+                  >
+                    Rensa
+                  </button>
+                )}
+              </div>
+            )}
 
         {/* Content Display: Grid or List */}
         <div className="mt-6" id={`panel-${statusParam}`} role="tabpanel">
@@ -1713,8 +1894,6 @@ function LibraryContent() {
             </div>
           </div>
         )}
-        </>
-        )}
       </section>
 
       {/* 4. Dedicated Statistics Section (bottom, quiet & non-clickable) */}
@@ -1730,6 +1909,8 @@ function LibraryContent() {
           ratedCount={ratedCount}
           customListsCount={customLists.length}
         />
+      )}
+        </div>
       )}
 
       {/* Custom List Create/Edit Modal */}
